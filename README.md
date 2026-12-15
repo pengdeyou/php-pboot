@@ -125,6 +125,32 @@ $response = $app->handle($request);
 
 也可以显式构造：`Request::fromArray('POST', '/items', ['CONTENT_TYPE' => 'application/json'], [], [], '{"name":"x"}')`。
 
+## 路由组与子路由
+
+对应 FastAPI 的 `APIRouter`：带前缀与标签的一组路由。
+
+```php
+use Hboot\ApiRouter;
+
+$api = new ApiRouter(prefix: '/api/v1', tags: ['商品']);
+
+$api->get('/items', [ItemController::class, 'index'], summary: '列表');
+$api->post('/items', [ItemController::class, 'create']);
+
+$app->includeRouter($api);
+```
+
+也支持闭包写法（Laravel 风格）：
+
+```php
+$app->group('/admin', function (ApiRouter $router): void {
+    $router->get('/stats', [AdminController::class, 'stats']);
+}, ['管理']);
+```
+
+路由组可以互相嵌套（前缀叠加、标签合并），分组内的路由同样享有
+路径参数、模型校验、依赖注入与 OpenAPI 文档。
+
 ## 请求上下文（Context）
 
 存放「本次请求特有」的数据：当前用户、追踪 ID、语言、租户……
@@ -174,9 +200,18 @@ $app->use(new TransactionMiddleware($app->container()->get(HbatisSession::class)
 // 3) 控制器里直接注入
 #[Get('/users')]
 public function users(#[Depends(HbatisSession::class)] HbatisSession $db): array {
-    return $db->session()->query(User::class)->all();
+    return $db->all(User::class);          // 直接返回数组
+}
+
+#[Get('/users/{id}')]
+public function user(int $id, #[Depends(HbatisSession::class)] HbatisSession $db): array {
+    return $db->one(User::class, $id) ?? Response::json(['detail' => '未找到'], 404);
 }
 ```
+
+> hbatis 的实体实现了 `JsonSerializable`（`Model::toArray()`），
+> 所以也可以直接把实体当响应体返回：
+> `return $db->session()->get(User::class, $id);`
 
 > 没装 hbatis 时，只有在真正调用 `HbatisSession::fromEngine()` 时才会报错，
 > 不会影响框架其它部分。
@@ -419,6 +454,7 @@ src/
   Container.php            依赖容器
   Middleware.php           中间件接口
   Middleware/              FunctionMiddleware、CorsMiddleware
+  ApiRouter.php            路由组（前缀 + 标签，可嵌套）
   Attribute/               路由属性、Depends、Field（字段约束）
   Exception/               HttpException、ValidationException
   OpenApi/Generator.php    OpenAPI 3.1 生成器

@@ -111,6 +111,63 @@ final class Application
     }
 
     /**
+     * 挂载一个 API 路由组。
+     *
+     * <p>对应 FastAPI 的 {@code app.include_router(router)}。</p>
+     */
+    public function includeRouter(ApiRouter $router): self
+    {
+        foreach ($router->pending() as $pending) {
+            [$class, $action] = $pending['handler'];
+            $instance = $this->container->get($class);
+
+            $this->router->add(new Route(
+                $pending['path'],
+                $pending['methods'],
+                $this->buildHandler($class, $action, $instance),
+                $class,
+                $action,
+                $pending['summary'],
+                $pending['tags'],
+                $pending['extra'],
+                self::describeParameters(new \ReflectionMethod($class, $action)),
+                self::describeReturnType(new \ReflectionMethod($class, $action)),
+            ));
+        }
+        return $this;
+    }
+
+    /**
+     * 用闭包定义一组路由（Laravel 风格）。
+     *
+     * <pre>{@code
+     * $app->group('/admin', function (ApiRouter $router): void {
+     *     $router->get('/stats', [AdminController::class, 'stats']);
+     * });
+     * }</pre>
+     */
+    public function group(string $prefix, callable $definition, array $tags = []): self
+    {
+        $router = new ApiRouter($prefix, $tags);
+        $definition($router);
+        return $this->includeRouter($router);
+    }
+
+    /**
+     * 构造处理器闭包（反射参数元数据在登记时算好）。
+     */
+    private function buildHandler(string $class, string $action, object $instance): \Closure
+    {
+        $method = new \ReflectionMethod($class, $action);
+        $closure = $method->getClosure($instance);
+
+        // 参数由 resolveArguments() 解析后传入，这里原样转发
+        return function (...$args) use ($closure, $method): mixed {
+            return $closure(...array_slice($args, 0, $method->getNumberOfParameters()));
+        };
+    }
+
+    /**
      * 注册异常处理器。
      *
      * <p>按异常类型精确匹配，其次匹配父类；{@code Throwable} 可作兜底处理器。</p>

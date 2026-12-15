@@ -105,6 +105,49 @@ final class HbatisSession
         return (bool) $this->session()->inTransaction();
     }
 
+    /**
+     * 查询全部实体并转成数组（适合直接作为响应体）。
+     *
+     * @param class-string $entityClass 实体类名
+     * @return array<int, array<string, mixed>>
+     */
+    public function all(string $entityClass): array
+    {
+        $entities = $this->session()->query($entityClass)->all();
+        return array_map(
+            static fn (object $entity): array => method_exists($entity, 'toArray')
+                ? $entity->toArray()
+                : (array) $entity,
+            $entities
+        );
+    }
+
+    /**
+     * 查询单个实体并转成数组。
+     *
+     * @param class-string $entityClass 实体类名
+     * @param mixed $id 主键
+     * @return array<string, mixed>|null
+     */
+    public function one(string $entityClass, mixed $id): ?array
+    {
+        $entity = $this->session()->get($entityClass, $id);
+        if ($entity === null) {
+            return null;
+        }
+        return method_exists($entity, 'toArray') ? $entity->toArray() : (array) $entity;
+    }
+
+    /**
+     * 计数。
+     *
+     * @param class-string $entityClass 实体类名
+     */
+    public function count(string $entityClass): int
+    {
+        return $this->session()->query($entityClass)->count();
+    }
+
     /** 关闭会话。 */
     public function close(): void
     {
