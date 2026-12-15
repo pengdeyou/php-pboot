@@ -31,6 +31,7 @@ final class Request
         public readonly array $headers = [],
         public readonly array $cookies = [],
         public readonly string $rawBody = '',
+        public readonly Context $context = new Context(),
     ) {
     }
 
@@ -213,6 +214,12 @@ final class Request
         $parsed = [];
         parse_str($raw, $parsed);
         return [$parsed !== [] ? $parsed : $post, $raw];
+    }
+
+    /** 请求上下文（每请求一个）。 */
+    public function context(): Context
+    {
+        return $this->context;
     }
 
     /** 路径参数。 */

@@ -45,20 +45,15 @@ final class Application
         $this->container = $container ?? new Container();
 
         // 默认异常处理器：用户注册同名处理器即覆盖
+        //
+        // 注意：**只兜「预期内的」异常**（404 / 422 这类业务响应）。
+        // 意外异常（TypeError、数据库异常…）一律向上抛，
+        // 由最外层的 Server 转成 500 —— 这样中间件（例如事务中间件）
+        // 才能感知「这次请求失败了」，从而正确回滚。
         $this->exceptionHandler(ValidationException::class, static fn (ValidationException $e): Response
             => Response::json($e->detail(), 422));
         $this->exceptionHandler(HttpException::class, static fn (HttpException $e): Response
             => Response::json($e->detail(), $e->statusCode));
-        $this->exceptionHandler(\Throwable::class, function (\Throwable $e): Response {
-            if (!$this->debug) {
-                return Response::json(['detail' => 'Internal Server Error'], 500);
-            }
-            return Response::json([
-                'detail' => $e->getMessage(),
-                'exception' => $e::class,
-                'file' => $e->getFile() . ':' . $e->getLine(),
-            ], 500);
-        });
     }
 
     /** 路由器。 */

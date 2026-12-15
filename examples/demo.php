@@ -86,6 +86,13 @@ final class ItemController
         return $item;
     }
 
+    #[Get('/me', summary: '当前用户（读请求上下文）')]
+    public function me(Request $request): array
+    {
+        // 从请求上下文读当前用户（中间件写入的）
+        return ['user' => $request->context()->get('user')];
+    }
+
     #[Post('/items', summary: '新建')]
     public function create(Item $item, #[Depends(ItemRepo::class)] ItemRepo $repo): Response
     {
@@ -121,6 +128,14 @@ $app->use(function (Request $request, callable $next): Response {
 /** 中间件 3：跨域。 */
 $app->use(new CorsMiddleware());
 
+/** 中间件 4：请求上下文（当前用户 + 追踪 ID）。 */
+$app->use(function (Request $request, callable $next): Response {
+    $request->context()->set('user', ['id' => 7, 'name' => '张三']);
+    $response = $next($request);
+    $response->headers['X-Request-Id'] = 'demo-' . substr(md5($request->path), 0, 8);
+    return $response;
+});
+
 /** 异常处理器：业务异常转 404，其它异常转 500。 */
 $app->exceptionHandler(BizException::class, static fn (Throwable $e): Response
     => Response::json(['detail' => $e->getMessage()], 404));
@@ -132,6 +147,7 @@ $app->include(ItemController::class);
 $requests = [
     'GET /items' => Request::fromArray('GET', '/items'),
     'GET /items/1' => Request::fromArray('GET', '/items/1'),
+    'GET /me（读请求上下文）' => Request::fromArray('GET', '/me'),
     'GET /items/99（业务异常 -> 404）' => Request::fromArray('GET', '/items/99'),
     'POST /items（JSON 自动解析 + 模型校验）' => Request::fromArray(
         'POST',

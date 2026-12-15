@@ -98,8 +98,19 @@ $app->exceptionHandler(BizException::class, fn (Throwable $e, Request $request) 
 匹配顺序：**精确类型 → 父类 → 接口 → Throwable 兜底**，取最具体的那一个
 （注册了 `Throwable` 兜底也不会抢走 `HttpException` 这类更精确的处理器）。
 
-内置默认处理器：`ValidationException` → 422、`HttpException` → 对应状态码、其它 → 500。
+内置默认处理器：`ValidationException` → 422、`HttpException` → 对应状态码。
 注册同名处理器即覆盖默认值。
+
+**预期异常与意外异常的分工**（很重要）：
+
+| 类型 | 处理方式 | 例子 |
+| --- | --- | --- |
+| 预期异常 | 应用内转成响应 | 404 路由不存在、422 校验失败、400 JSON 非法 |
+| 意外异常 | **向上抛**，由最外层 `Server` 转成 500 | 数据库异常、TypeError、业务代码 bug |
+
+> 意外异常不在应用内吞掉，是为了让中间件能感知「这次请求失败了」——
+> 比如事务中间件才能正确回滚。`Server` 在最外层兜住它们，
+> 生产返回通用 500，`$app->debug(true)` 时带异常类型与位置。
 
 ## 请求体 JSON 自动解析
 
@@ -113,6 +124,62 @@ $response = $app->handle($request);
 - 解析后的内容直接进模型校验（`Item` 之类），失败返回 422
 
 也可以显式构造：`Request::fromArray('POST', '/items', ['CONTENT_TYPE' => 'application/json'], [], [], '{"name":"x"}')`。
+
+## 请求上下文（Context）
+
+存放「本次请求特有」的数据：当前用户、追踪 ID、语言、租户……
+由中间件写入，控制器与依赖读取。
+
+```php
+// 中间件里写
+$app->use(function (Request $request, callable $next): Response {
+    $request->context()->set('user_id', $auth->currentUserId());
+    return $next($request);
+});
+
+// 控制器里读
+#[Get('/me')]
+public function me(Request $request): array {
+    return ['user_id' => $request->context()->get('user_id')];
+}
+```
+
+每个请求一个 `Context` 实例（挂在 `Request` 上），
+因此在 Swoole / Workerman 这类常驻进程里也不会串数据。
+
+内置 `Hboot\Middleware\RequestIdMiddleware`：分配（或沿用上游的）追踪 ID，
+写进上下文并回写到响应头。
+
+## 数据库集成（hbatis）
+
+hboot 本身不依赖任何 ORM，数据库能力通过可选集成提供：
+
+```bash
+composer require hbatis/hbatis
+```
+
+```php
+use Hboot\Integration\HbatisSession;
+use Hboot\Integration\TransactionMiddleware;
+
+// 1) 每请求一个 Session（请求级依赖）
+$app->container()->setScoped(
+    HbatisSession::class,
+    HbatisSession::fromEngine($hbatisEngine)
+);
+
+// 2) 事务中间件：正常提交，异常或 5xx 回滚
+$app->use(new TransactionMiddleware($app->container()->get(HbatisSession::class)));
+
+// 3) 控制器里直接注入
+#[Get('/users')]
+public function users(#[Depends(HbatisSession::class)] HbatisSession $db): array {
+    return $db->session()->query(User::class)->all();
+}
+```
+
+> 没装 hbatis 时，只有在真正调用 `HbatisSession::fromEngine()` 时才会报错，
+> 不会影响框架其它部分。
 
 ## 参数解析规则
 
@@ -229,6 +296,8 @@ src/
   Server.php               前置控制器：取请求 → 分发 → 写响应
   ResponseEmitter.php      响应写出（状态行 / 响应头 / 响应体）
   Server/                  运行器抽象 + PHP 内置服务器 / Swoole / Workerman
+  Context.php              请求上下文（每请求一个）
+  Integration/             HbatisSession、TransactionMiddleware（可选的数据库集成）
 public/index.php           标准前置控制器
 examples/demo.php          中间件 + 异常处理 + JSON 解析演示
 benchmarks/bench.php       性能基准

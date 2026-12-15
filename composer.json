@@ -44,5 +44,8 @@
     "support": {
         "issues": "https://gitee.com/phpboot/hboot/issues",
         "source": "https://gitee.com/phpboot/hboot"
+    },
+    "suggest": {
+        "hbatis/hbatis": "使用 HbatisSession 集成数据库会话（每请求一个 Session + 事务中间件）"
     }
 }

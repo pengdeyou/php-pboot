@@ -246,14 +246,23 @@ class ApplicationTest extends TestCase
         $this->assertSame(400, $app->handle(new Request('GET', '/nope'))->status);
     }
 
-    public function testDefaultHandlerReturns500ForUnknownError(): void
+    public function testUnexpectedErrorPropagatesOutOfApplication(): void
     {
         $app = new Application();
         $app->include(BrokenController::class);
 
-        $response = $app->handle(new Request('GET', '/boom'));
-        $this->assertSame(500, $response->status);
-        $this->assertStringContainsString('Internal Server Error', $response->body());
+        // 意外异常不吞：向上抛给最外层（Server）转 500，
+        // 这样中间件（如事务中间件）才能感知失败并回滚
+        $this->expectException(\RuntimeException::class);
+        $this->expectExceptionMessage(' kaboom ');
+        $app->handle(new Request('GET', '/boom'));
+    }
+
+    public function testHttpExceptionStillConvertsToResponse(): void
+    {
+        // 预期内的异常（404 / 422）仍然转成响应
+        $response = $this->app()->handle(new Request('GET', '/nope'));
+        $this->assertSame(404, $response->status);
     }
 
     // ---------- 请求体 JSON 自动解析 ----------
