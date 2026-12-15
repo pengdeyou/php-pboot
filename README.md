@@ -66,6 +66,8 @@ $response = $app->handle(new Request('GET', '/items/42'));
 | `@app.middleware("http")` | `$app->use(fn (Request $r, callable $next) => ...)` |
 | `@app.exception_handler(E)` | `$app->exceptionHandler(E::class, fn (Throwable $e, Request $r) => ...)` |
 | 请求体自动解析 | `Request::fromGlobals()` 按 Content-Type 自动解码 JSON |
+| `@app.get_event_handler()` | `$app->exceptionHandler()` |
+| Starlette `Server` / `Worker` | `Hboot\Server\PhpServerRunner` / `SwooleRunner` / `WorkermanRunner` |
 
 ## 中间件链
 
@@ -135,6 +137,52 @@ $response = $app->handle($request);
 
 `$app->openApi()` 输出 OpenAPI 3.1 文档，路径、方法、摘要、分组都来自路由属性。
 
+## 运行与部署
+
+### PHP 内置服务器（开发）
+
+```bash
+php -S 127.0.0.1:8080 -t public public/index.php
+```
+
+`public/index.php` 是标准前置控制器：组装应用 → `Server::run()` 写回响应。
+
+### Swoole（协程高并发）
+
+```php
+$app = new Application();
+$app->include(ItemController::class);
+
+(new SwooleRunner(host: '0.0.0.0', port: 9501, workers: 8))->serve($app);
+```
+
+### Workerman（事件驱动）
+
+```php
+(new WorkermanRunner(listen: 'http://0.0.0.0:8080', workers: 8))->serve($app);
+```
+
+> Swoole 需要 `ext-swoole`，Workerman 需要 `composer require workerman/workerman`；
+> 缺依赖时会抛出明确的 `RuntimeException`，不会静默降级。
+
+### 常驻进程下的状态隔离（重要）
+
+Swoole / Workerman 是**常驻进程**，容器里的实例会被所有请求共享。
+带状态的依赖（数据库连接、请求上下文）必须注册为**请求级**：
+
+```php
+$app->container()->setScoped(Pool::class, new Pool());   // 每请求一个
+$app->container()->set(Logger::class, new Logger());      // 进程级共享
+```
+
+运行器会在每个请求结束后调用 `$app->reset()` 清理请求级实例。
+
+### 调试模式
+
+```php
+$app->debug(true);   // 未捕获异常带上类型与位置；生产环境保持关闭
+```
+
 ## 目录结构
 
 ```
@@ -150,6 +198,10 @@ src/
   Attribute/               路由属性、Depends
   Exception/               HttpException、ValidationException
   OpenApi/Generator.php    OpenAPI 3.1 生成器
+  Server.php               前置控制器：取请求 → 分发 → 写响应
+  ResponseEmitter.php      响应写出（状态行 / 响应头 / 响应体）
+  Server/                  运行器抽象 + PHP 内置服务器 / Swoole / Workerman
+public/index.php           标准前置控制器
 examples/demo.php          中间件 + 异常处理 + JSON 解析演示
 ```
 

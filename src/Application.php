@@ -33,6 +33,9 @@ final class Application
     /** @var array<class-string, callable> 异常处理器 */
     private array $exceptionHandlers = [];
 
+    /** 调试模式：未捕获异常返回细节而非通用 500。 */
+    private bool $debug = false;
+
     public function __construct(?Container $container = null)
     {
         $this->router = new Router();
@@ -43,8 +46,16 @@ final class Application
             => Response::json($e->detail(), 422));
         $this->exceptionHandler(HttpException::class, static fn (HttpException $e): Response
             => Response::json($e->detail(), $e->statusCode));
-        $this->exceptionHandler(\Throwable::class, static fn (\Throwable $e): Response
-            => Response::json(['detail' => 'Internal Server Error'], 500));
+        $this->exceptionHandler(\Throwable::class, function (\Throwable $e): Response {
+            if (!$this->debug) {
+                return Response::json(['detail' => 'Internal Server Error'], 500);
+            }
+            return Response::json([
+                'detail' => $e->getMessage(),
+                'exception' => $e::class,
+                'file' => $e->getFile() . ':' . $e->getLine(),
+            ], 500);
+        });
     }
 
     /** 路由器。 */
@@ -141,6 +152,34 @@ final class Application
     }
 
     /**
+     * 开启/关闭调试模式。
+     *
+     * <p>调试模式下，未捕获异常会带上异常类型与位置；生产环境请保持关闭。</p>
+     */
+    public function debug(bool $debug = true): self
+    {
+        $this->debug = $debug;
+        return $this;
+    }
+
+    /** 是否调试模式。 */
+    public function isDebug(): bool
+    {
+        return $this->debug;
+    }
+
+    /**
+     * 重置请求级状态。
+     *
+     * <p>常驻进程（Swoole / Workerman）在每个请求结束后调用，
+     * 清理容器里的请求级依赖，避免带状态的实例被后续请求复用。</p>
+     */
+    public function reset(): void
+    {
+        $this->container->flushScoped();
+    }
+
+    /**
      * 便捷入口：从超全局变量取请求并分发（含请求体解析失败的处理）。
      *
      * <p>JSON 解析失败发生在 {@see Request::fromGlobals()} 阶段、{@see handle()} 之前，
@@ -195,6 +234,23 @@ final class Application
             }
             return $handler($e, $request);
         }
+    }
+
+    /**
+     * 用已注册的异常处理器处理一个异常。
+     *
+     * <p>供 {@see Server} 在「请求构造阶段」出错时使用
+     * （此时还没进路由，异常不在分发链路里）。</p>
+     *
+     * @throws \Throwable 没有匹配的处理器时原样抛出
+     */
+    public function handleException(\Throwable $e, Request $request): Response
+    {
+        $handler = $this->resolveExceptionHandler($e);
+        if ($handler === null) {
+            throw $e;
+        }
+        return $handler($e, $request);
     }
 
     /**

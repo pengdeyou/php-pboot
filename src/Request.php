@@ -77,6 +77,88 @@ final class Request
     }
 
     /**
+     * 从 Swoole 的请求对象构造。
+     *
+     * <p>{@code \Swoole\Http\Request} 暴露 {@code server} / {@code get} / {@code post} /
+     * {@code header} / {@code cookie} 几个字段，这里按鸭子类型读取，
+     * 不强制依赖 ext-swoole。</p>
+     */
+    public static function fromSwoole(object $raw): self
+    {
+        $server = (array) ($raw->server ?? []);
+        $method = strtoupper((string) ($raw->server['request_method'] ?? 'GET'));
+        $uri = (string) ($raw->server['request_uri'] ?? '/');
+        $path = parse_url($uri, PHP_URL_PATH) ?: '/';
+
+        $headers = [];
+        foreach ((array) ($raw->header ?? []) as $name => $value) {
+            $headers[(string) $name] = (string) $value;
+        }
+
+        $query = [];
+        foreach ((array) ($raw->get ?? []) as $key => $value) {
+            $query[(string) $key] = $value;
+        }
+
+        $rawBody = (string) ($raw->body ?? '');
+        $body = (array) ($raw->post ?? []);
+        if ($rawBody !== '' && ($headers['Content-Type'] ?? '') !== '') {
+            $decoded = json_decode($rawBody, true);
+            if (is_array($decoded)) {
+                $body = $decoded;
+            }
+        }
+
+        $cookies = [];
+        foreach ((array) ($raw->cookie ?? []) as $key => $value) {
+            $cookies[(string) $key] = (string) $value;
+        }
+
+        return new self($method, $path, [], $query, $body, $headers, $cookies, $rawBody);
+    }
+
+    /**
+     * 从 Workerman 的请求对象构造。
+     *
+     * <p>{@code \Workerman\Protocols\Http\Request} 暴露 {@code method} / {@code uri} /
+     * {@code queryString} / {@code get} / {@code post} / {@code header} / {@code cookie}。</p>
+     */
+    public static function fromWorkerman(object $raw): self
+    {
+        $method = strtoupper((string) ($raw->method ?? 'GET'));
+        $uri = (string) ($raw->uri ?? '/');
+        $path = parse_url($uri, PHP_URL_PATH) ?: '/';
+
+        $headers = [];
+        foreach ((array) ($raw->header ?? []) as $name => $value) {
+            $headers[(string) $name] = (string) $value;
+        }
+
+        $query = (array) ($raw->get ?? []);
+        if (isset($raw->queryString) && $raw->queryString !== '') {
+            parse_str((string) $raw->queryString, $parsed);
+            $query = $parsed + $query;
+        }
+
+        $rawBody = '';
+        $body = (array) ($raw->post ?? []);
+        if (method_exists($raw, 'getBody')) {
+            $rawBody = (string) $raw->getBody();
+            if ($rawBody !== '') {
+                $decoded = json_decode($rawBody, true);
+                $body = is_array($decoded) ? $decoded : $body;
+            }
+        }
+
+        $cookies = [];
+        foreach ((array) ($raw->cookie ?? []) as $key => $value) {
+            $cookies[(string) $key] = (string) $value;
+        }
+
+        return new self($method, $path, [], $query, $body, $headers, $cookies, $rawBody);
+    }
+
+    /**
      * 从 {@code $_SERVER} 提取请求头。
      *
      * @param array<string, mixed> $server

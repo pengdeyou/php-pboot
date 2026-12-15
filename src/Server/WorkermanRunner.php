@@ -1,0 +1,88 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hboot\Server;
+
+use Hboot\Request;
+use Hboot\Response;
+
+/**
+ * Workerman 运行器。
+ *
+ * <p>常驻进程 + 事件驱动：</p>
+ * <pre>{@code
+ * $app = new Application();
+ * $app->include(ItemController::class);
+ * (new WorkermanRunner())->serve($app);
+ * }</pre>
+ *
+ * <p>与 Swoole 同样的注意点：进程常驻，容器里的单例会被所有请求共享，
+ * 需要「每请求一个」的依赖请用 {@see \Hboot\Container::setScoped()} 注册。</p>
+ */
+final class WorkermanRunner implements RunnerInterface
+{
+    public function __construct(
+        private readonly string $listen = 'http://0.0.0.0:8080',
+        private readonly int $workers = 4,
+        private readonly bool $debug = false,
+    ) {
+    }
+
+    /**
+     * 用 Workerman 承载应用。
+     */
+    public function serve(\Hboot\Application $app): void
+    {
+        if (!class_exists(\Workerman\Worker::class)) {
+            throw new \RuntimeException(
+                'WorkermanRunner 需要 Workerman（composer require workerman/workerman）'
+            );
+        }
+
+        $worker = new \Workerman\Worker($this->listen);
+        $worker->count = $this->workers;
+
+        $worker->onMessage = function (object $connection, object $request) use ($app): void {
+            try {
+                $hbootRequest = Request::fromWorkerman($request);
+                $hbootResponse = $app->handle($hbootRequest);
+            } catch (\Throwable $e) {
+                $hbootResponse = $this->debug
+                    ? Response::json(['detail' => $e->getMessage(), 'exception' => $e::class], 500)
+                    : Response::json(['detail' => 'Internal Server Error'], 500);
+            } finally {
+                $app->reset();
+            }
+
+            $connection->send(new \Workerman\Protocols\Http\Response(
+                $hbootResponse->status,
+                $hbootResponse->headers,
+                $hbootResponse->body()
+            ));
+        };
+
+        \Workerman\Worker::runAll();
+    }
+
+    public function run(callable $handler): void
+    {
+        if (!class_exists(\Workerman\Worker::class)) {
+            throw new \RuntimeException(
+                'WorkermanRunner 需要 Workerman（composer require workerman/workerman）'
+            );
+        }
+
+        $worker = new \Workerman\Worker($this->listen);
+        $worker->count = $this->workers;
+        $worker->onMessage = static function (object $connection, object $request) use ($handler): void {
+            $hbootResponse = $handler(Request::fromWorkerman($request));
+            $connection->send(new \Workerman\Protocols\Http\Response(
+                $hbootResponse->status,
+                $hbootResponse->headers,
+                $hbootResponse->body()
+            ));
+        };
+        \Workerman\Worker::runAll();
+    }
+}

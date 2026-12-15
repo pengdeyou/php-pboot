@@ -12,8 +12,11 @@ namespace Hboot;
  */
 final class Container
 {
-    /** @var array<string, object> 已注册的实例 */
+    /** @var array<string, object> 全局单例 */
     private array $instances = [];
+
+    /** @var array<string, object> 请求级实例（每请求结束后清理） */
+    private array $scoped = [];
 
     /**
      * @param array<string, object> $instances 单例实例
@@ -25,22 +28,47 @@ final class Container
         }
     }
 
-    /** 注册单例。 */
+    /**
+     * 注册全局单例（进程内共享）。
+     */
     public function set(string $class, object $instance): self
     {
         $this->instances[$class] = $instance;
+        unset($this->scoped[$class]);
         return $this;
     }
 
-    /** 是否已注册。 */
+    /**
+     * 注册请求级实例。
+     *
+     * <p>常驻进程（Swoole / Workerman）下，同一个实例会被所有请求共享 ——
+     * 数据库连接这类带状态的依赖必须用这种方式：每个请求一个，请求结束即释放。
+     * {@see flushScoped()} 由运行器在每个请求后调用。</p>
+     */
+    public function setScoped(string $class, object $instance): self
+    {
+        $this->scoped[$class] = $instance;
+        return $this;
+    }
+
+    /** 清理所有请求级实例。 */
+    public function flushScoped(): void
+    {
+        $this->scoped = [];
+    }
+
+    /** 已注册（含请求级）。 */
     public function has(string $class): bool
     {
-        return isset($this->instances[$class]);
+        return isset($this->instances[$class]) || isset($this->scoped[$class]);
     }
 
     /** 解析实例（未注册则按构造器自动装配）。 */
     public function get(string $class): object
     {
+        if (isset($this->scoped[$class])) {
+            return $this->scoped[$class];
+        }
         if (isset($this->instances[$class])) {
             return $this->instances[$class];
         }
