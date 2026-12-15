@@ -95,6 +95,48 @@ final class GracefulShutdown
     }
 
     /**
+     * 主动请求停机（信号处理器、管理接口、测试都可调）。
+     *
+     * <p>会触发 {@see onSignal()} 注册的回调；多次调用只触发一次。</p>
+     */
+    public function requestStop(int $signal = SIGTERM): void
+    {
+        if ($this->stopping) {
+            return;
+        }
+        $this->stopping = true;
+        foreach ($this->handlers[$signal] ?? [] as $handler) {
+            $handler($signal);
+        }
+    }
+
+    /**
+     * 阻塞等待停机信号（自建循环用）。
+     *
+     * <p>每轮分发待处理信号，避免只装了处理器却没人 dispatch；
+     * 收到信号或超时后返回。超时不代表停机，只是不再等待。</p>
+     *
+     * @param float|null $timeout 最长等待秒数；null 表示无限等待
+     * @return bool 是否因停机信号而结束等待
+     */
+    public function wait(?float $timeout = null): bool
+    {
+        $deadline = $timeout === null ? null : microtime(true) + $timeout;
+
+        while (!$this->stopping) {
+            if (function_exists('pcntl_signal_dispatch')) {
+                pcntl_signal_dispatch();
+            }
+            if ($deadline !== null && microtime(true) >= $deadline) {
+                return false;
+            }
+            usleep(20_000); // 20ms：响应及时又不空转烧 CPU
+        }
+
+        return true;
+    }
+
+    /**
      * 执行清理动作（幂等）。
      */
     public function shutdown(): void

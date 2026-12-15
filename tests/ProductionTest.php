@@ -262,6 +262,47 @@ class ProductionTest extends TestCase
         $this->assertSame(1, $count, '清理动作只执行一次');
     }
 
+    public function testGracefulShutdownWaitReturnsOnSignal(): void
+    {
+        $shutdown = new GracefulShutdown();
+        $received = 0;
+        $shutdown->onSignal(SIGTERM, static function (int $signal) use (&$received): void {
+            $received = $signal;
+        });
+
+        // 用 pcntl 给自己发信号：验证「装了处理器 + wait() 分发」这条完整链路
+        if (GracefulShutdown::available() && function_exists('posix_kill')) {
+            $shutdown->listen([SIGTERM]);
+            posix_kill(posix_getpid(), SIGTERM);
+            $this->assertTrue($shutdown->wait(1.0));
+            $this->assertSame(SIGTERM, $received);
+            $this->assertTrue($shutdown->shouldStop());
+        } else {
+            $shutdown->requestStop(SIGTERM);
+            $this->assertTrue($shutdown->wait(0.1));
+            $this->assertSame(SIGTERM, $received);
+        }
+    }
+
+    public function testGracefulShutdownWaitTimesOutWithoutSignal(): void
+    {
+        $shutdown = new GracefulShutdown();
+        $this->assertFalse($shutdown->wait(0.05), '超时返回 false，不代表停机');
+        $this->assertFalse($shutdown->shouldStop());
+    }
+
+    public function testRequestStopIsIdempotent(): void
+    {
+        $count = 0;
+        $shutdown = new GracefulShutdown();
+        $shutdown->onSignal(SIGINT, static function () use (&$count): void {
+            $count++;
+        });
+        $shutdown->requestStop(SIGINT);
+        $shutdown->requestStop(SIGINT);
+        $this->assertSame(1, $count);
+    }
+
     private function secureApp(): Application
     {
         $app = new Application();

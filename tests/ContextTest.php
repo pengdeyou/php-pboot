@@ -153,6 +153,30 @@ class ContextTest extends TestCase
 
     // ---------- hbatis 集成 ----------
 
+    public function testTransactionMiddlewareResolvesSessionPerRequest(): void
+    {
+        $resolved = 0;
+        $sessions = [];
+
+        $app = new Application();
+        $app->include(OkController::class);
+        $app->use(new TransactionMiddleware(function () use (&$resolved, &$sessions): HbatisSession {
+            $resolved++;
+            $session = new FakeSession();
+            $sessions[] = $session;
+            return new HbatisSession(static fn (): object => $session);
+        }));
+
+        $app->handle(new Request('GET', '/ok'));
+        $app->handle(new Request('GET', '/ok'));
+
+        $this->assertSame(2, $resolved, '每请求都重新解析会话');
+        $this->assertCount(2, $sessions);
+        foreach ($sessions as $session) {
+            $this->assertSame(['begin', 'commit'], $session->calls, '每个会话各自提交一次');
+        }
+    }
+
     public function testTransactionMiddlewareCommitsOnSuccess(): void
     {
         $session = new FakeSession();

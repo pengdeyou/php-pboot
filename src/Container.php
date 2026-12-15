@@ -21,6 +21,9 @@ final class Container
     /** @var array<class-string, \ReflectionClass> 反射类缓存（进程级） */
     private static array $reflections = [];
 
+    /** @var array<class-string, callable> 请求级工厂（每次请求重新创建） */
+    private array $factories = [];
+
     /**
      * @param array<string, object> $instances 单例实例
      */
@@ -54,6 +57,23 @@ final class Container
         return $this;
     }
 
+    /**
+     * 注册请求级工厂。
+     *
+     * <p>每个请求用工厂新建一个实例（请求结束后丢弃）。
+     * 适合持有请求级状态的服务，比如包着数据库会话的 Service：</p>
+     *
+     * <pre>{@code
+     * $container->scoped(OrderService::class, fn () => new OrderService($container->get(HbatisSession::class)));
+     * }</pre>
+     */
+    public function scoped(string $class, callable $factory): self
+    {
+        $this->factories[$class] = $factory;
+        unset($this->scoped[$class]);
+        return $this;
+    }
+
     /** 清理所有请求级实例。 */
     public function flushScoped(): void
     {
@@ -63,7 +83,9 @@ final class Container
     /** 已注册（含请求级）。 */
     public function has(string $class): bool
     {
-        return isset($this->instances[$class]) || isset($this->scoped[$class]);
+        return isset($this->instances[$class])
+            || isset($this->scoped[$class])
+            || isset($this->factories[$class]);
     }
 
     /** 解析实例（未注册则按构造器自动装配）。 */
@@ -74,6 +96,10 @@ final class Container
         }
         if (isset($this->instances[$class])) {
             return $this->instances[$class];
+        }
+        if (isset($this->factories[$class])) {
+            $factory = $this->factories[$class];
+            return $this->scoped[$class] = $factory();
         }
         if (!class_exists($class)) {
             throw new \RuntimeException("无法解析依赖：类 {$class} 不存在");

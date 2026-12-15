@@ -15,29 +15,37 @@ use Hboot\Response;
  *
  * <pre>{@code
  * $app->use(new TransactionMiddleware($db));
+ *
+ * // 常驻进程 / 请求级会话：传解析器，每请求从容器取当前会话
+ * $app->use(new TransactionMiddleware(fn () => $container->get(HbatisSession::class)));
  * }</pre>
  */
 final class TransactionMiddleware implements Middleware
 {
-    public function __construct(private readonly HbatisSession $database)
+    /** @param HbatisSession|(\Closure(): HbatisSession) $database 会话或请求级解析器 */
+    public function __construct(private readonly HbatisSession|\Closure $database)
     {
     }
 
     public function handle(Request $request, callable $next): Response
     {
-        $this->database->begin();
+        $database = $this->database instanceof \Closure
+            ? ($this->database)()
+            : $this->database;
+
+        $database->begin();
 
         try {
             $response = $next($request);
             // 5xx 说明处理过程出了问题，即便没抛异常也要回滚
             if ($response->status >= 500) {
-                $this->database->rollback();
+                $database->rollback();
                 return $response;
             }
-            $this->database->commit();
+            $database->commit();
             return $response;
         } catch (\Throwable $e) {
-            $this->database->rollback();
+            $database->rollback();
             throw $e;
         }
     }

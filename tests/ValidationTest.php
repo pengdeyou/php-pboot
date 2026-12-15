@@ -52,6 +52,36 @@ class ProductController
     }
 }
 
+/** 带数组模型参数的控制器。 */
+class ItemsController
+{
+    #[Post('/item-batches')]
+    public function create(ItemsRequest $request): array
+    {
+        return $request->toArray();
+    }
+}
+
+/** 数组元素是模型的请求。 */
+class ItemsRequest extends Model
+{
+    /** @var array<int, OrderItemInput> */
+    #[Field(minItems: 1, maxItems: 20)]
+    public array $items = [];
+}
+
+/** 数组元素模型。 */
+class OrderItemInput extends Model
+{
+    #[Field(minLength: 2)]
+    public string $product;
+
+    #[Field(ge: 1)]
+    public int $quantity = 1;
+
+    public int $price = 0;
+}
+
 class ValidationTest extends TestCase
 {
     private function app(): Application
@@ -157,6 +187,52 @@ class ValidationTest extends TestCase
         $body = json_decode($response->body(), true);
         $this->assertSame('手机', $body['product']['name']);
         $this->assertSame(3, $body['product']['qty']);
+    }
+
+    // ---------- 数组元素转模型 ----------
+
+    /** 向带 ItemsController 的应用发请求。 */
+    private function postBatches(string $path, array $body): \Hboot\Response
+    {
+        $app = new Application();
+        $app->include(ItemsController::class);
+
+        $request = Request::fromArray(
+            'POST',
+            $path,
+            ['CONTENT_TYPE' => 'application/json'],
+            [],
+            [],
+            json_encode($body, JSON_UNESCAPED_UNICODE)
+        );
+        return $app->handle($request);
+    }
+
+    public function testArrayItemsAreConvertedToModels(): void
+    {
+        $response = $this->postBatches('/item-batches', [
+            'items' => [
+                ['product' => '手机', 'quantity' => 2, 'price' => 100],
+                ['product' => '键盘', 'quantity' => 1, 'price' => 50],
+            ],
+        ]);
+        $this->assertSame(200, $response->status);
+        $body = json_decode($response->body(), true);
+        $this->assertSame('手机', $body['items'][0]['product']);
+        $this->assertSame(2, $body['items'][0]['quantity']);
+    }
+
+    public function testArrayItemValidationErrorsPointToIndex(): void
+    {
+        $response = $this->postBatches('/item-batches', [
+            'items' => [
+                ['product' => '手机', 'quantity' => 2, 'price' => 100],
+                ['product' => 'x', 'quantity' => 1, 'price' => 50],   // product 太短
+            ],
+        ]);
+        $this->assertSame(422, $response->status);
+        $body = json_decode($response->body(), true);
+        $this->assertSame(['body', 'items', '1', 'product'], $body['detail'][0]['loc']);
     }
 
     // ---------- OpenAPI schema ----------

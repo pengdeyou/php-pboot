@@ -162,6 +162,24 @@ class ServerTest extends TestCase
         $this->assertSame($singleton, $container->get(\stdClass::class));
     }
 
+    public function testScopedFactoryCreatesNewInstancePerRequest(): void
+    {
+        $container = new Container();
+        $counter = 0;
+        $container->scoped(\stdClass::class, function () use (&$counter): object {
+            $counter++;
+            return new \stdClass();
+        });
+
+        $first = $container->get(\stdClass::class);
+        $this->assertSame($first, $container->get(\stdClass::class), '同一请求内复用');
+
+        $container->flushScoped();
+        $second = $container->get(\stdClass::class);
+        $this->assertNotSame($first, $second, '换请求后重建');
+        $this->assertSame(2, $counter);
+    }
+
     public function testApplicationResetClearsScopedDependencies(): void
     {
         $app = new Application();

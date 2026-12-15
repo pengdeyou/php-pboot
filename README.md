@@ -80,6 +80,15 @@ $app->use(function (Request $request, callable $next): Response {
 });
 ```
 
+常驻进程下需要「每请求一个」的服务（比如持有数据库会话的 Service），
+用 `Container::scoped()` 注册工厂，每个请求重新创建：
+
+```php
+$container->scoped(OrderService::class, fn () => new OrderService(
+    $container->get(HbatisSession::class)
+));
+```
+
 中间件是 `Hboot\Middleware` 接口的实现，也可以直接传闭包（自动适配）。
 内置 `Hboot\Middleware\CorsMiddleware`（跨域，含 OPTIONS 预检短路）。
 
@@ -180,13 +189,14 @@ $shutdown->onStop(function () use ($app): void {
     $app->reset();                                    // 清理请求级依赖
 });
 
-while (!$shutdown->shouldStop()) {
-    handleOneRequest();
-}
-$shutdown->shutdown();
+$shutdown->wait();        // 阻塞等待信号（自带信号分发，20ms 轮询）
+$shutdown->shutdown();    // 幂等清理
 ```
 
-Swoole / Workerman 运行器已内置 `WorkerStop` / `Shutdown` 钩子，收到停机信号会自动清理。
+`wait(?float $timeout)` 超时返回 `false`（不代表停机）；`requestStop(int $signal)` 可主动触发停机；
+`onSignal()` 注册各信号的回调。Swoole 运行器在 master 进程用 `Swoole\Process::signal()`
+捕获 SIGTERM / SIGINT → `$server->shutdown()` 停止收新请求、给 worker 30 秒收尾，
+`start()` 返回后执行最终清理；Workerman 运行器内置 `WorkerStop` / `WorkerExit` 钩子。
 
 ### 异常与中间件的协作
 
@@ -336,8 +346,13 @@ class Order extends Model
 {
     public string $id;
     public Product $product;   // 嵌套校验
+
+    /** @var array<int, OrderItem> */  // 数组元素也会逐个转成模型并递归校验
+    public array $items = [];
 }
 ```
+
+数组元素的错误会定位到下标，例如 `["body","items","1","product"]`。
 
 校验失败返回 FastAPI 风格的错误体：
 

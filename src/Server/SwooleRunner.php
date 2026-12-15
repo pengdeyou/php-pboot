@@ -45,7 +45,24 @@ final class SwooleRunner implements RunnerInterface
         $server->set([
             'worker_num' => $this->workers,
             'enable_coroutine' => true,
+            // SIGTERM 后最多给 worker 30s 收尾（未完成请求会被强制结束）
+            'max_wait_time' => 30,
         ]);
+
+        // Swoole 的 start() 内部会进入事件循环：用 Swoole\Process::signal 在 master 进程
+        // 捕获 SIGTERM/SIGINT，转成 server->shutdown()（停止接收新连接，等存量请求完成）。
+        $shutdown = new GracefulShutdown();
+        $shutdown->onStop(static function () use ($app): void {
+            $app->reset();
+        });
+        if (class_exists(\Swoole\Process::class) && method_exists(\Swoole\Process::class, 'signal')) {
+            foreach (GracefulShutdown::SIGNALS as $signal) {
+                \Swoole\Process::signal($signal, static function (int $received) use ($server, $shutdown): void {
+                    $shutdown->requestStop($received);
+                    $server->shutdown();
+                });
+            }
+        }
 
         $server->on('request', function (object $request, object $response) use ($app): void {
             try {
@@ -75,7 +92,8 @@ final class SwooleRunner implements RunnerInterface
             $app->reset();
         });
 
-        $server->start();
+        $server->start();       // start() 内部即等待 worker 退出（Swoole 无 Server::wait()）
+        $shutdown->shutdown();  // 幂等：最终清理（事件回调已经 reset 过也不重复）
     }
 
     public function run(callable $handler): void

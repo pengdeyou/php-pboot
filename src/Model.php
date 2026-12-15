@@ -59,10 +59,55 @@ abstract class Model implements \JsonSerializable
                 'nullable' => $type === null || $type->allowsNull(),
                 'hasDefault' => $property->hasDefaultValue(),
                 'field' => $field?->newInstance(),
+                'itemModel' => self::itemModelOf($property),
             ];
         }
 
         return self::$schemaCache[$class] = $schema;
+    }
+
+    /**
+     * 从属性的 {@code @var} 注解里解析数组元素类型。
+     *
+     * <p>{@code @var array<int, OrderItemInput>} → {@code OrderItemInput}，
+     * 用于把数组里的每个元素转成对应模型并递归校验（对应 Pydantic 的 {@code list[Item]}）。</p>
+     */
+    private static function itemModelOf(\ReflectionProperty $property): ?string
+    {
+        $doc = $property->getDocComment();
+        if ($doc === false) {
+            return null;
+        }
+
+        // PHP 单引号里 \\\\ 才是正则中的一个字面反斜杠（支持 Foo\Bar  fully-qualified 名）
+        if (preg_match('/@var\s+array\s*<[^>]*,\s*([A-Za-z_][A-Za-z0-9_\\\\]*)/', $doc, $matches) !== 1) {
+            return null;
+        }
+
+        $candidate = trim($matches[1], '\\');
+        // 短类名 → 当前命名空间优先，再走 use 别名映射（与属性类型解析保持一致）
+        if (!class_exists($candidate)) {
+            $namespace = $property->getDeclaringClass()->getNamespaceName();
+            $qualified = $namespace !== '' ? $namespace . '\\' . $candidate : $candidate;
+            if (class_exists($qualified)) {
+                $candidate = $qualified;
+            } else {
+                $file = $property->getDeclaringClass()->getFileName();
+                $aliases = [];
+                if ($file !== false && preg_match_all('/^use\s+([^;]+);/m', (string) file_get_contents($file), $mm) > 0) {
+                    foreach ($mm[1] as $use) {
+                        $parts = preg_split('/\s+as\s+/i', trim($use));
+                        $aliases[end($parts)] = $parts[0];
+                    }
+                }
+                $short = strstr($candidate, '\\', true) ?: $candidate;
+                if (isset($aliases[$short])) {
+                    $candidate = $aliases[$short] . substr($candidate, strlen($short));
+                }
+            }
+        }
+
+        return is_subclass_of($candidate, self::class) ? $candidate : null;
     }
 
     /**
@@ -111,6 +156,29 @@ abstract class Model implements \JsonSerializable
             } catch (\TypeError $e) {
                 $errors[] = self::error($path, $e->getMessage(), 'value_error');
                 continue;
+            }
+
+            // 数组元素：转成对应模型并递归校验
+            $itemModel = $field['itemModel'] ?? null;
+            if ($itemModel !== null && is_array($coerced)) {
+                $items = [];
+                foreach ($coerced as $index => $item) {
+                    if (!is_array($item)) {
+                        $errors[] = self::error(
+                            [...$path, (string) $index],
+                            'Input should be a valid object',
+                            'model_type'
+                        );
+                        continue;
+                    }
+                    /** @var Model $itemInstance */
+                    $itemInstance = new $itemModel();
+                    foreach ($itemInstance->validate($item, [...$path, (string) $index]) as $itemError) {
+                        $errors[] = $itemError;
+                    }
+                    $items[] = $itemInstance;
+                }
+                $coerced = $items;
             }
 
             if ($field['field'] !== null) {
