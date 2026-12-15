@@ -1,0 +1,89 @@
+#!/usr/bin/env php
+<?php
+
+/**
+ * hboot 命令行工具。
+ *
+ * <p>用法：</p>
+ * <pre>
+ * hboot new myapp          # 生成新项目骨架
+ * hboot --help
+ * </pre>
+ */
+
+declare(strict_types=1);
+
+$autoload = [
+    __DIR__ . '/../vendor/autoload.php',       // 独立安装时
+    __DIR__ . '/../../../autoload.php',        // 作为依赖安装时
+];
+
+foreach ($autoload as $file) {
+    if (is_file($file)) {
+        require $file;
+        break;
+    }
+}
+
+if (!class_exists(\Hboot\Console\ScaffoldCommand::class)) {
+    fwrite(STDERR, "找不到 hboot 的 autoload，请先执行 composer install\n");
+    exit(1);
+}
+
+$argv = $_SERVER['argv'] ?? [];
+$command = $argv[1] ?? null;
+$args = array_slice($argv, 2);
+
+if ($command === null || in_array($command, ['-h', '--help', 'help'], true)) {
+    echo <<<TXT
+    hboot —— 仿 FastAPI 的 PHP 框架
+
+    用法：
+      hboot new <项目名> [选项]    生成新项目骨架
+      hboot --help                 显示本帮助
+
+    选项：
+      --dir=<目录>                 目标父目录（默认当前目录）
+
+    TXT;
+    exit($command === null ? 1 : 0);
+}
+
+if ($command !== 'new') {
+    fwrite(STDERR, "未知命令：{$command}（用 hboot --help 查看用法）\n");
+    exit(1);
+}
+
+$name = null;
+$dir = '.';
+foreach ($args as $arg) {
+    if (str_starts_with($arg, '--dir=')) {
+        $dir = substr($arg, 6);
+        continue;
+    }
+    if (str_starts_with($arg, '--')) {
+        continue;
+    }
+    $name ??= $arg;
+}
+
+if ($name === null) {
+    fwrite(STDERR, "请指定项目名：hboot new <项目名>\n");
+    exit(1);
+}
+
+try {
+    [$root, $files] = (new \Hboot\Console\ScaffoldCommand())->handle($name, $dir);
+} catch (\Throwable $e) {
+    fwrite(STDERR, '生成失败：' . $e->getMessage() . "\n");
+    exit(1);
+}
+
+echo "已生成项目：{$root}\n";
+foreach ($files as $file) {
+    echo "  ├── {$file}\n";
+}
+echo "\n下一步：\n";
+echo "  cd {$name}\n";
+echo "  composer install\n";
+echo "  composer serve\n";

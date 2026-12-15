@@ -50,10 +50,20 @@ final class Application
         // 意外异常（TypeError、数据库异常…）一律向上抛，
         // 由最外层的 Server 转成 500 —— 这样中间件（例如事务中间件）
         // 才能感知「这次请求失败了」，从而正确回滚。
-        $this->exceptionHandler(ValidationException::class, static fn (ValidationException $e): Response
-            => Response::json($e->detail(), 422));
-        $this->exceptionHandler(HttpException::class, static fn (HttpException $e): Response
-            => Response::json($e->detail(), $e->statusCode));
+        $this->exceptionHandler(
+            ValidationException::class,
+            static function (\Throwable $e, Request $request): Response {
+                /** @var ValidationException $e */
+                return Response::json($e->detail(), 422);
+            }
+        );
+        $this->exceptionHandler(
+            HttpException::class,
+            static function (\Throwable $e, Request $request): Response {
+                /** @var HttpException $e */
+                return Response::json($e->detail(), $e->statusCode);
+            }
+        );
     }
 
     /** 路由器。 */
@@ -340,7 +350,7 @@ final class Application
             $kind = 'query';
             $dependsClass = null;
             if ($depends !== null) {
-                /** @var Depends $depends */
+                /** @var \ReflectionAttribute<Depends> $depends */
                 $dependsInstance = $depends->newInstance();
                 $kind = 'depends';
                 $dependsClass = $dependsInstance->target ?? $typeName;
@@ -348,6 +358,9 @@ final class Application
                 $kind = 'request';
             } elseif ($typeName !== null && is_subclass_of($typeName, Model::class)) {
                 $kind = 'model';
+            } elseif ($typeName === 'array' || $typeName === 'iterable') {
+                // array / iterable 参数视为请求体（对应 FastAPI 的 dict / list 体参数）
+                $kind = 'body';
             }
 
             $descriptors[] = [
@@ -404,6 +417,10 @@ final class Application
                 case 'model':
                     /** @var class-string<Model> $typeName */
                     $args[] = $typeName::fromArray($request->body);
+                    continue 2;
+
+                case 'body':
+                    $args[] = $request->body;
                     continue 2;
 
                 default:

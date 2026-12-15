@@ -55,7 +55,9 @@ final class WorkermanRunner implements RunnerInterface
                 $app->reset();
             }
 
-            $connection->send(new \Workerman\Protocols\Http\Response(
+            // Workerman 是可选依赖，用动态类名避免静态引用
+            $responseClass = 'Workerman\\Protocols\\Http\\Response';
+            $connection->send(new $responseClass(
                 $hbootResponse->status,
                 $hbootResponse->headers,
                 $hbootResponse->body()
@@ -77,7 +79,9 @@ final class WorkermanRunner implements RunnerInterface
         $worker->count = $this->workers;
         $worker->onMessage = static function (object $connection, object $request) use ($handler): void {
             $hbootResponse = $handler(Request::fromWorkerman($request));
-            $connection->send(new \Workerman\Protocols\Http\Response(
+            // Workerman 是可选依赖，用动态类名避免静态引用
+            $responseClass = 'Workerman\\Protocols\\Http\\Response';
+            $connection->send(new $responseClass(
                 $hbootResponse->status,
                 $hbootResponse->headers,
                 $hbootResponse->body()

@@ -13,7 +13,7 @@ final class Route
 {
     /**
      * @param string[] $methods HTTP 方法
-     * @param callable $handler 处理函数
+     * @param \Closure $handler 处理函数
      * @param class-string $controller 控制器类名
      * @param string[] $tags 分组标签
      * @param array<string, mixed> $extra 额外的 OpenAPI 扩展信息

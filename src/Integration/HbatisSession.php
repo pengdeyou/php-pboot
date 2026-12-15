@@ -36,7 +36,7 @@ namespace Hboot\Integration;
  */
 final class HbatisSession
 {
-    /** @var callable(): object */
+    /** @var \Closure(): object */
     private \Closure $factory;
 
     private ?object $session = null;

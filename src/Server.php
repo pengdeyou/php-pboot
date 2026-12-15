@@ -23,9 +23,13 @@ final class Server
     public function __construct(
         private readonly Application $app,
         ?ResponseEmitter $emitter = null,
-        private readonly bool $debug = false,
+        ?bool $debug = null,
     ) {
         $this->emitter = $emitter ?? new ResponseEmitter();
+        // debug 归应用所有（默认异常处理器的细节输出由它决定）
+        if ($debug !== null) {
+            $app->debug($debug);
+        }
     }
 
     /**

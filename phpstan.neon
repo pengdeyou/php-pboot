@@ -1,0 +1,19 @@
+parameters:
+    level: 5
+    paths:
+        - src
+        - bin
+    excludePaths:
+        analyse:
+            - vendor
+    scanFiles:
+        # Workerman 是可选依赖，这里给最小签名让分析器与 IDE 认识它
+        - stubs/workerman.php
+    treatPhpDocTypesAsCertain: false
+    reportUnmatchedIgnoredErrors: false
+    ignoreErrors:
+        -
+            # Model::fromArray() 里的 new static()：子类理论上可自定义构造器，
+            # 但模型本就通过 fromArray() 从数据构造（有自定义构造器的子类需自行保证）
+            identifier: new.static
+            path: src/Model.php

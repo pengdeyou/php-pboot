@@ -22,6 +22,8 @@ use Hboot\Exception\ValidationException;
  * }</pre>
  *
  * <p>字段级约束用 {@see Field} 属性声明；嵌套模型会递归校验。</p>
+ *
+ * @phpstan-consistent-constructor
  */
 abstract class Model implements \JsonSerializable
 {

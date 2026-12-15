@@ -61,7 +61,7 @@ final class Generator
             'paths' => $paths,
         ];
 
-        if ($this->schemas !== []) {
+        if (count($this->schemas) > 0) {
             $document['components'] = ['schemas' => $this->schemas];
         }
 
@@ -115,6 +115,17 @@ final class Generator
     private function requestBody(Route $route): ?array
     {
         foreach ($route->params as $param) {
+            if ($param['kind'] === 'body') {
+                // array / iterable 体参数：没有具体 schema，用通用对象
+                return [
+                    'required' => true,
+                    'content' => [
+                        'application/json' => [
+                            'schema' => ['type' => 'object', 'additionalProperties' => true],
+                        ],
+                    ],
+                ];
+            }
             if ($param['kind'] !== 'model' || $param['type'] === null) {
                 continue;
             }
@@ -135,7 +146,7 @@ final class Generator
     /**
      * 响应。
      *
-     * @return array<string, mixed>
+     * @return array<string|int, array<string, mixed>>
      */
     private function responses(Route $route): array
     {

@@ -12,7 +12,8 @@ namespace Hboot\Exception;
 class HttpException extends \RuntimeException
 {
     /**
-     * @param array<string, mixed> $detail 错误详情
+     * @param string $detail 错误详情文案
+     * @param array<string, mixed> $detail_data 附加的错误详情
      */
     public function __construct(
         public readonly int $statusCode,

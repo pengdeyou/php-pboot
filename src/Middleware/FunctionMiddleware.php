@@ -19,7 +19,7 @@ use Hboot\Response;
  */
 final class FunctionMiddleware implements Middleware
 {
-    /** @var callable(Request, callable): Response */
+    /** @var \Closure(Request, callable): Response */
     private \Closure $handler;
 
     public function __construct(callable $handler)

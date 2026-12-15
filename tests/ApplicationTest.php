@@ -62,6 +62,16 @@ class ItemController
     }
 }
 
+/** 用 array 参数接请求体的控制器。 */
+class ArrayBodyController
+{
+    #[Post('/echo')]
+    public function echo(array $payload): Response
+    {
+        return Response::json($payload);
+    }
+}
+
 /** 会抛未捕获异常的控制器。 */
 class BrokenController
 {
@@ -99,6 +109,26 @@ class ApplicationTest extends TestCase
         $response = $this->app()->handle(new Request('POST', '/items', body: ['name' => 'x', 'qty' => '3']));
         $this->assertSame(200, $response->status);
         $this->assertSame('{"name":"x","qty":3,"note":null}', $response->body());
+    }
+
+    public function testArrayParameterReceivesRequestBody(): void
+    {
+        // array / iterable 参数视为请求体（对应 FastAPI 的 dict / list 体参数）
+        $app = new Application();
+        $app->include(ArrayBodyController::class);
+
+        $request = Request::fromArray(
+            'POST',
+            '/echo',
+            ['CONTENT_TYPE' => 'application/json'],
+            [],
+            [],
+            '{"name":"手机"}'
+        );
+
+        $response = $app->handle($request);
+        $this->assertSame(200, $response->status);
+        $this->assertSame('{"name":"手机"}', $response->body());
     }
 
     public function testValidationFailureReturns422(): void

@@ -317,6 +317,68 @@ $app->container()->set(Logger::class, new Logger());      // 进程级共享
 $app->debug(true);   // 未捕获异常带上类型与位置；生产环境保持关闭
 ```
 
+## 测试工具（TestClient）
+
+不用起真实 HTTP 服务，直接向应用发请求：
+
+```php
+use Hboot\Testing\TestClient;
+
+$client = new TestClient($app);
+
+$client->get('/items/1')
+    ->assertStatus(200)
+    ->assertJson(['id' => 1])
+    ->assertJsonPath('name', '手机');
+
+$client->postJson('/items', ['name' => '显示器', 'qty' => 2])
+    ->assertStatus(201);
+
+$client->get('/items', ['keyword' => '手机'])
+    ->assertSee('手机');
+```
+
+可用方法：`get` `post` `postJson` `putJson` `patchJson` `delete` `request`，
+以及 `withHeader()` / `withQuery()` 设置默认头与查询参数。
+
+断言失败会抛出 `Hboot\Testing\AssertionFailed`，信息里带实际状态码与响应体。
+在 PHPUnit 里链式断言同样计入断言数（不会报 risky）。
+
+## 命令行脚手架
+
+```bash
+composer global require hboot/hboot     # 或直接用 vendor/bin/hboot
+vendor/bin/hboot new myapp
+```
+
+生成的项目开箱即用：
+
+```
+myapp/
+  composer.json
+  public/index.php          前置控制器（含 CORS 与文档路由）
+  src/Controller/ItemController.php
+  README.md
+  .gitignore
+```
+
+```bash
+cd myapp
+composer install
+composer serve        # http://127.0.0.1:8080
+```
+
+## 静态分析
+
+内置 PHPStan 配置（level 5，当前零错误）：
+
+```bash
+composer analyse
+```
+
+Workerman 是可选依赖，`stubs/workerman.php` 提供了最小签名，
+让分析器与 IDE 在没装 Workerman 时也能正常工作。
+
 ## 性能
 
 设计原则：**启动期做完所有准备工作，请求期零反射、零重复编译**。
@@ -365,6 +427,9 @@ src/
   Server/                  运行器抽象 + PHP 内置服务器 / Swoole / Workerman
   Context.php              请求上下文（每请求一个）
   Integration/             HbatisSession、TransactionMiddleware（可选的数据库集成）
+  Testing/                 TestClient、TestResponse（测试客户端）
+  Console/                 ScaffoldCommand（项目脚手架）
+bin/hboot                  命令行入口
 public/index.php           标准前置控制器
 examples/demo.php          中间件 + 异常处理 + JSON 解析演示
 benchmarks/bench.php       性能基准
@@ -375,6 +440,7 @@ benchmarks/bench.php       性能基准
 ```bash
 composer install
 composer test
+composer analyse
 php examples/demo.php        # 中间件 / 异常处理 / JSON 解析演示
 php benchmarks/bench.php     # 性能基准
 php -S 127.0.0.1:8080 -t public public/index.php   # 起服务
