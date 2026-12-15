@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hboot;
+namespace Pboot;
 
 /**
  * JSON 编解码。

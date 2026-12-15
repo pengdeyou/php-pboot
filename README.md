@@ -1,17 +1,17 @@
-# hboot
+# pboot
 
-[![Packagist](https://img.shields.io/packagist/v/hboot/hboot.svg)](https://packagist.org/packages/hboot/hboot)
+[![Packagist](https://img.shields.io/packagist/v/pboot/pboot.svg)](https://packagist.org/packages/pboot/pboot)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-**hboot —— 仿 FastAPI 的 PHP 框架**：属性式路由、依赖注入、模型校验、自动生成 OpenAPI 文档。
+**pboot —— 仿 FastAPI 的 PHP 框架**：属性式路由、依赖注入、模型校验、自动生成 OpenAPI 文档。
 
 用 PHP 8.1+ 属性（attribute）写出 FastAPI 那种「声明即文档」的接口：
 
 ```php
-use Hboot\Attribute\Get;
-use Hboot\Attribute\Post;
-use Hboot\Attribute\Depends;
-use Hboot\Model;
+use Pboot\Attribute\Get;
+use Pboot\Attribute\Post;
+use Pboot\Attribute\Depends;
+use Pboot\Model;
 
 class Item extends Model
 {
@@ -51,15 +51,15 @@ $response = $app->handle(new Request('GET', '/items/42'));
 // {"id":"42"}
 ```
 
-## FastAPI → hboot 对照
+## FastAPI → pboot 对照
 
-| FastAPI（Python） | hboot（PHP） |
+| FastAPI（Python） | pboot（PHP） |
 | --- | --- |
 | `@app.get("/items/{item_id}")` | `#[Get('/items/{item_id}')]` |
 | `Depends()` | `#[Depends(Repo::class)]` 参数属性 |
-| `Pydantic BaseModel` | `Hboot\Model`（属性声明 + 类型校验） |
-| `HTTPException` | `Hboot\Exception\HttpException` |
-| `Request` / `JSONResponse` | `Hboot\Request` / `Hboot\Response` |
+| `Pydantic BaseModel` | `Pboot\Model`（属性声明 + 类型校验） |
+| `HTTPException` | `Pboot\Exception\HttpException` |
+| `Request` / `JSONResponse` | `Pboot\Request` / `Pboot\Response` |
 | `/openapi.json` | `$app->openApi()` |
 | `app.include_router()` | `$app->include(Controller::class)` |
 | ASGI app | `Application::handle(Request): Response` |
@@ -67,7 +67,7 @@ $response = $app->handle(new Request('GET', '/items/42'));
 | `@app.exception_handler(E)` | `$app->exceptionHandler(E::class, fn (Throwable $e, Request $r) => ...)` |
 | 请求体自动解析 | `Request::fromGlobals()` 按 Content-Type 自动解码 JSON |
 | `@app.get_event_handler()` | `$app->exceptionHandler()` |
-| Starlette `Server` / `Worker` | `Hboot\Server\PhpServerRunner` / `SwooleRunner` / `WorkermanRunner` |
+| Starlette `Server` / `Worker` | `Pboot\Server\PhpServerRunner` / `SwooleRunner` / `WorkermanRunner` |
 
 ## 中间件链
 
@@ -85,12 +85,12 @@ $app->use(function (Request $request, callable $next): Response {
 
 ```php
 $container->scoped(OrderService::class, fn () => new OrderService(
-    $container->get(HbatisSession::class)
+    $container->get(PbatisSession::class)
 ));
 ```
 
-中间件是 `Hboot\Middleware` 接口的实现，也可以直接传闭包（自动适配）。
-内置 `Hboot\Middleware\CorsMiddleware`（跨域，含 OPTIONS 预检短路）。
+中间件是 `Pboot\Middleware` 接口的实现，也可以直接传闭包（自动适配）。
+内置 `Pboot\Middleware\CorsMiddleware`（跨域，含 OPTIONS 预检短路）。
 
 **顺序与 FastAPI / Starlette 一致：最后注册的中间件在最外层、先执行。**
 注册 m1、m2、m3 时，请求依次经过 `m3 → m2 → m1 → 路由`，响应再原路返回 `m1 → m2 → m3`。
@@ -139,8 +139,8 @@ $response = $app->handle($request);
 ### 鉴权（JWT，零依赖 HS256）
 
 ```php
-use Hboot\Auth\Jwt;
-use Hboot\Middleware\AuthMiddleware;
+use Pboot\Auth\Jwt;
+use Pboot\Middleware\AuthMiddleware;
 
 $token = Jwt::encode(['sub' => '42', 'role' => 'admin'], $secret, ttl: 3600);
 
@@ -164,8 +164,8 @@ $app->use(new RateLimitMiddleware(limit: 1000, window: 3600, key: 'user_id')); /
 ### 结构化日志
 
 ```php
-use Hboot\Log\Logger;
-use Hboot\Middleware\LogMiddleware;
+use Pboot\Log\Logger;
+use Pboot\Middleware\LogMiddleware;
 
 $logger = new Logger(level: 'info', stream: 'php://stderr');
 $app->use(new LogMiddleware($logger));
@@ -181,7 +181,7 @@ $app->use(new LogMiddleware($logger));
 ### 优雅停机
 
 ```php
-use Hboot\Server\GracefulShutdown;
+use Pboot\Server\GracefulShutdown;
 
 $shutdown = new GracefulShutdown();
 $shutdown->listen();                                  // SIGTERM / SIGINT
@@ -211,7 +211,7 @@ $shutdown->shutdown();    // 幂等清理
 对应 FastAPI 的 `APIRouter`：带前缀与标签的一组路由。
 
 ```php
-use Hboot\ApiRouter;
+use Pboot\ApiRouter;
 
 $api = new ApiRouter(prefix: '/api/v1', tags: ['商品']);
 
@@ -254,38 +254,38 @@ public function me(Request $request): array {
 每个请求一个 `Context` 实例（挂在 `Request` 上），
 因此在 Swoole / Workerman 这类常驻进程里也不会串数据。
 
-内置 `Hboot\Middleware\RequestIdMiddleware`：分配（或沿用上游的）追踪 ID，
+内置 `Pboot\Middleware\RequestIdMiddleware`：分配（或沿用上游的）追踪 ID，
 写进上下文并回写到响应头。
 
 ## 数据库集成（hbatis）
 
-hboot 本身不依赖任何 ORM，数据库能力通过可选集成提供：
+pboot 本身不依赖任何 ORM，数据库能力通过可选集成提供：
 
 ```bash
 composer require hbatis/hbatis
 ```
 
 ```php
-use Hboot\Integration\HbatisSession;
-use Hboot\Integration\TransactionMiddleware;
+use Pboot\Integration\PbatisSession;
+use Pboot\Integration\TransactionMiddleware;
 
 // 1) 每请求一个 Session（请求级依赖）
 $app->container()->setScoped(
-    HbatisSession::class,
-    HbatisSession::fromEngine($hbatisEngine)
+    PbatisSession::class,
+    PbatisSession::fromEngine($hbatisEngine)
 );
 
 // 2) 事务中间件：正常提交，异常或 5xx 回滚
-$app->use(new TransactionMiddleware($app->container()->get(HbatisSession::class)));
+$app->use(new TransactionMiddleware($app->container()->get(PbatisSession::class)));
 
 // 3) 控制器里直接注入
 #[Get('/users')]
-public function users(#[Depends(HbatisSession::class)] HbatisSession $db): array {
+public function users(#[Depends(PbatisSession::class)] PbatisSession $db): array {
     return $db->all(User::class);          // 直接返回数组
 }
 
 #[Get('/users/{id}')]
-public function user(int $id, #[Depends(HbatisSession::class)] HbatisSession $db): array {
+public function user(int $id, #[Depends(PbatisSession::class)] PbatisSession $db): array {
     return $db->one(User::class, $id) ?? Response::json(['detail' => '未找到'], 404);
 }
 ```
@@ -294,7 +294,7 @@ public function user(int $id, #[Depends(HbatisSession::class)] HbatisSession $db
 > 所以也可以直接把实体当响应体返回：
 > `return $db->session()->get(User::class, $id);`
 
-> 没装 hbatis 时，只有在真正调用 `HbatisSession::fromEngine()` 时才会报错，
+> 没装 hbatis 时，只有在真正调用 `PbatisSession::fromEngine()` 时才会报错，
 > 不会影响框架其它部分。
 
 ## 参数解析规则
@@ -302,9 +302,9 @@ public function user(int $id, #[Depends(HbatisSession::class)] HbatisSession $db
 与 FastAPI 一致，按顺序判定：
 
 1. 标了 `#[Depends]` → 从容器解析依赖
-2. 类型是 `Hboot\Request` → 注入请求对象
+2. 类型是 `Pboot\Request` → 注入请求对象
 3. 参数名命中路径模板 `{name}` → 取路径参数并按类型提示转换
-4. 类型是 `Hboot\Model` 子类 → 用请求体构造并校验（失败返回 422）
+4. 类型是 `Pboot\Model` 子类 → 用请求体构造并校验（失败返回 422）
 5. 其余标量参数 → 取查询参数
 
 ## 校验
@@ -312,7 +312,7 @@ public function user(int $id, #[Depends(HbatisSession::class)] HbatisSession $db
 ### 字段级约束（Field）
 
 ```php
-use Hboot\Attribute\Field;
+use Pboot\Attribute\Field;
 
 class Product extends Model
 {
@@ -443,7 +443,7 @@ $app->debug(true);   // 未捕获异常带上类型与位置；生产环境保�
 不用起真实 HTTP 服务，直接向应用发请求：
 
 ```php
-use Hboot\Testing\TestClient;
+use Pboot\Testing\TestClient;
 
 $client = new TestClient($app);
 
@@ -462,14 +462,14 @@ $client->get('/items', ['keyword' => '手机'])
 可用方法：`get` `post` `postJson` `putJson` `patchJson` `delete` `request`，
 以及 `withHeader()` / `withQuery()` 设置默认头与查询参数。
 
-断言失败会抛出 `Hboot\Testing\AssertionFailed`，信息里带实际状态码与响应体。
+断言失败会抛出 `Pboot\Testing\AssertionFailed`，信息里带实际状态码与响应体。
 在 PHPUnit 里链式断言同样计入断言数（不会报 risky）。
 
 ## 命令行脚手架
 
 ```bash
-composer global require hboot/hboot     # 或直接用 vendor/bin/hboot
-vendor/bin/hboot new myapp
+composer global require pboot/pboot     # 或直接用 vendor/bin/pboot
+vendor/bin/pboot new myapp
 ```
 
 生成的项目开箱即用：
@@ -551,10 +551,10 @@ src/
   ResponseEmitter.php      响应写出（状态行 / 响应头 / 响应体）
   Server/                  运行器抽象 + PHP 内置服务器 / Swoole / Workerman
   Context.php              请求上下文（每请求一个）
-  Integration/             HbatisSession、TransactionMiddleware（可选的数据库集成）
+  Integration/             PbatisSession、TransactionMiddleware（可选的数据库集成）
   Testing/                 TestClient、TestResponse（测试客户端）
   Console/                 ScaffoldCommand（项目脚手架）
-bin/hboot                  命令行入口
+bin/pboot                  命令行入口
 public/index.php           标准前置控制器
 examples/demo.php          中间件 + 异常处理 + JSON 解析演示
 examples/production.php    鉴权 + 限流 + 日志 + 优雅停机

@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace Hboot\Auth;
+namespace Pboot\Auth;
 
-use Hboot\Exception\HttpException;
+use Pboot\Exception\HttpException;
 
 /**
  * JWT（HS256）。
  *
  * <p>零依赖实现：{@code hash_hmac} + base64url。
- * 用于签发与校验令牌，配合 {@see \Hboot\Middleware\AuthMiddleware} 做接口鉴权。</p>
+ * 用于签发与校验令牌，配合 {@see \Pboot\Middleware\AuthMiddleware} 做接口鉴权。</p>
  *
  * <pre>{@code
  * $token = Jwt::encode(['sub' => '42', 'role' => 'admin'], $secret, ttl: 3600);

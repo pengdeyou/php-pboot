@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace Hboot\Tests;
+namespace Pboot\Tests;
 
-use Hboot\Application;
-use Hboot\Attribute\Get;
-use Hboot\Context;
-use Hboot\Integration\HbatisSession;
-use Hboot\Integration\TransactionMiddleware;
-use Hboot\Middleware\RequestIdMiddleware;
-use Hboot\Request;
-use Hboot\Response;
+use Pboot\Application;
+use Pboot\Attribute\Get;
+use Pboot\Context;
+use Pboot\Integration\PbatisSession;
+use Pboot\Integration\TransactionMiddleware;
+use Pboot\Middleware\RequestIdMiddleware;
+use Pboot\Request;
+use Pboot\Response;
 use PHPUnit\Framework\TestCase;
 
 /** 假的上帝对象，模拟 hbatis 的 Session。 */
@@ -160,11 +160,11 @@ class ContextTest extends TestCase
 
         $app = new Application();
         $app->include(OkController::class);
-        $app->use(new TransactionMiddleware(function () use (&$resolved, &$sessions): HbatisSession {
+        $app->use(new TransactionMiddleware(function () use (&$resolved, &$sessions): PbatisSession {
             $resolved++;
             $session = new FakeSession();
             $sessions[] = $session;
-            return new HbatisSession(static fn (): object => $session);
+            return new PbatisSession(static fn (): object => $session);
         }));
 
         $app->handle(new Request('GET', '/ok'));
@@ -182,7 +182,7 @@ class ContextTest extends TestCase
         $session = new FakeSession();
         $app = new Application();
         $app->include(OkController::class);
-        $app->use(new TransactionMiddleware(new HbatisSession(static fn (): object => $session)));
+        $app->use(new TransactionMiddleware(new PbatisSession(static fn (): object => $session)));
 
         $response = $app->handle(new Request('GET', '/ok'));
         $this->assertSame(200, $response->status);
@@ -194,7 +194,7 @@ class ContextTest extends TestCase
         $session = new FakeSession();
         $app = new Application();
         $app->include(FailingController::class);
-        $app->use(new TransactionMiddleware(new HbatisSession(static fn (): object => $session)));
+        $app->use(new TransactionMiddleware(new PbatisSession(static fn (): object => $session)));
 
         // 意外异常一路向上抛，事务中间件已经回滚过了
         try {
@@ -212,7 +212,7 @@ class ContextTest extends TestCase
         $session = new FakeSession();
         $app = new Application();
         $app->include(FiveHundredController::class);
-        $app->use(new TransactionMiddleware(new HbatisSession(static fn (): object => $session)));
+        $app->use(new TransactionMiddleware(new PbatisSession(static fn (): object => $session)));
 
         $response = $app->handle(new Request('GET', '/five'));
         $this->assertSame(500, $response->status);
@@ -222,7 +222,7 @@ class ContextTest extends TestCase
     public function testSessionIsCreatedLazilyAndReused(): void
     {
         $created = 0;
-        $provider = new HbatisSession(static function () use (&$created): object {
+        $provider = new PbatisSession(static function () use (&$created): object {
             $created++;
             return new FakeSession();
         });
@@ -241,7 +241,7 @@ class ContextTest extends TestCase
         }
         $this->expectException(\RuntimeException::class);
         $this->expectExceptionMessageMatches('/hbatis/');
-        HbatisSession::fromEngine(new \stdClass());
+        PbatisSession::fromEngine(new \stdClass());
     }
 }
 

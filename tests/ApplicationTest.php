@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace Hboot\Tests;
+namespace Pboot\Tests;
 
-use Hboot\Application;
-use Hboot\Attribute\Depends;
-use Hboot\Attribute\Get;
-use Hboot\Attribute\Post;
-use Hboot\Container;
-use Hboot\Model;
-use Hboot\Request;
-use Hboot\Response;
+use Pboot\Application;
+use Pboot\Attribute\Depends;
+use Pboot\Attribute\Get;
+use Pboot\Attribute\Post;
+use Pboot\Container;
+use Pboot\Model;
+use Pboot\Request;
+use Pboot\Response;
 use PHPUnit\Framework\TestCase;
 
 /** 测试用的数据模型。 */
@@ -206,12 +206,12 @@ class ApplicationTest extends TestCase
         $app = $this->app();
         $app->use(function (Request $request, callable $next): Response {
             $response = $next($request);
-            $response->headers['X-Powered-By'] = 'hboot';
+            $response->headers['X-Powered-By'] = 'pboot';
             return $response;
         });
 
         $response = $app->handle(new Request('GET', '/items'));
-        $this->assertSame('hboot', $response->headers['X-Powered-By']);
+        $this->assertSame('pboot', $response->headers['X-Powered-By']);
     }
 
     public function testMiddlewareCanShortCircuit(): void
@@ -227,7 +227,7 @@ class ApplicationTest extends TestCase
     public function testCorsMiddlewareHandlesPreflight(): void
     {
         $app = $this->app();
-        $app->use(new \Hboot\Middleware\CorsMiddleware(['https://example.com']));
+        $app->use(new \Pboot\Middleware\CorsMiddleware(['https://example.com']));
 
         $response = $app->handle(new Request('OPTIONS', '/items', headers: ['Origin' => 'https://example.com']));
         $this->assertSame(204, $response->status);
@@ -240,7 +240,7 @@ class ApplicationTest extends TestCase
     {
         $app = $this->app();
         $app->exceptionHandler(
-            \Hboot\Exception\HttpException::class,
+            \Pboot\Exception\HttpException::class,
             fn (\Throwable $e, Request $request): Response => Response::json(['code' => 'E_CUSTOM', 'msg' => $e->getMessage()], 400)
         );
 
@@ -268,7 +268,7 @@ class ApplicationTest extends TestCase
         $app = $this->app();
         $app->exceptionHandler(\Throwable::class, fn (\Throwable $e, Request $r): Response => Response::json(['detail' => 'catch-all'], 500));
         $app->exceptionHandler(
-            \Hboot\Exception\HttpException::class,
+            \Pboot\Exception\HttpException::class,
             fn (\Throwable $e, Request $r): Response => Response::json(['detail' => 'specific'], 400)
         );
 
@@ -322,7 +322,7 @@ class ApplicationTest extends TestCase
         try {
             Request::fromArray('POST', '/items', ['CONTENT_TYPE' => 'application/json'], [], [], '{invalid json');
             $this->fail('应当抛出 400');
-        } catch (\Hboot\Exception\HttpException $e) {
+        } catch (\Pboot\Exception\HttpException $e) {
             $this->assertSame(400, $e->statusCode);
             $this->assertStringContainsString('JSON 解析失败', $e->getMessage());
         }

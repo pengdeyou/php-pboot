@@ -1,6 +1,6 @@
 {
-    "name": "hboot/hboot",
-    "description": "hboot —— 仿 FastAPI 的 PHP 框架：属性式路由、依赖注入、模型校验、自动生成 OpenAPI 文档",
+    "name": "pboot/pboot",
+    "description": "pboot —— 仿 FastAPI 的 PHP 框架：属性式路由、依赖注入、模型校验、自动生成 OpenAPI 文档",
     "type": "library",
     "license": "MIT",
     "keywords": [
@@ -12,7 +12,7 @@
         "php",
         "validation"
     ],
-    "homepage": "https://gitee.com/phpboot/hboot",
+    "homepage": "https://github.com/pengdeyou/php-pboot",
     "authors": [
         {
             "name": "Dayu",
@@ -28,12 +28,12 @@
     },
     "autoload": {
         "psr-4": {
-            "Hboot\\": "src/"
+            "Pboot\\": "src/"
         }
     },
     "autoload-dev": {
         "psr-4": {
-            "Hboot\\Tests\\": "tests/"
+            "Pboot\\Tests\\": "tests/"
         }
     },
     "scripts": {
@@ -46,13 +46,13 @@
         "sort-packages": true
     },
     "support": {
-        "issues": "https://gitee.com/phpboot/hboot/issues",
-        "source": "https://gitee.com/phpboot/hboot"
+        "issues": "https://github.com/pengdeyou/php-pboot/issues",
+        "source": "https://github.com/pengdeyou/php-pboot"
     },
     "suggest": {
-        "hbatis/hbatis": "使用 HbatisSession 集成数据库会话（每请求一个 Session + 事务中间件）"
+        "pbatis/pbatis": "使用 PbatisSession 集成数据库会话（每请求一个 Session + 事务中间件）"
     },
     "bin": [
-        "bin/hboot"
+        "bin/pboot"
     ]
 }

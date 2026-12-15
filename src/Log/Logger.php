@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hboot\Log;
+namespace Pboot\Log;
 
 /**
  * 结构化日志。

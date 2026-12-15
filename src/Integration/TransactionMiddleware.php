@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Hboot\Integration;
+namespace Pboot\Integration;
 
-use Hboot\Middleware;
-use Hboot\Request;
-use Hboot\Response;
+use Pboot\Middleware;
+use Pboot\Request;
+use Pboot\Response;
 
 /**
  * 事务中间件。
@@ -17,13 +17,13 @@ use Hboot\Response;
  * $app->use(new TransactionMiddleware($db));
  *
  * // 常驻进程 / 请求级会话：传解析器，每请求从容器取当前会话
- * $app->use(new TransactionMiddleware(fn () => $container->get(HbatisSession::class)));
+ * $app->use(new TransactionMiddleware(fn () => $container->get(PbatisSession::class)));
  * }</pre>
  */
 final class TransactionMiddleware implements Middleware
 {
-    /** @param HbatisSession|(\Closure(): HbatisSession) $database 会话或请求级解析器 */
-    public function __construct(private readonly HbatisSession|\Closure $database)
+    /** @param PbatisSession|(\Closure(): PbatisSession) $database 会话或请求级解析器 */
+    public function __construct(private readonly PbatisSession|\Closure $database)
     {
     }
 

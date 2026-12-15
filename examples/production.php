@@ -1,7 +1,7 @@
 <?php
 
 /**
- * hboot 生产配置演示：鉴权 + 限流 + 日志 + 优雅停机。
+ * pboot 生产配置演示：鉴权 + 限流 + 日志 + 优雅停机。
  *
  * <p>运行：{@code php examples/production.php}</p>
  */
@@ -10,28 +10,28 @@ declare(strict_types=1);
 
 require __DIR__ . '/../vendor/autoload.php';
 
-use Hboot\Auth\Jwt;
-use Hboot\Application;
-use Hboot\Attribute\Get;
-use Hboot\Attribute\Post;
-use Hboot\Log\Logger;
-use Hboot\Middleware\AuthMiddleware;
-use Hboot\Middleware\LogMiddleware;
-use Hboot\Middleware\RateLimitMiddleware;
-use Hboot\Middleware\RequestIdMiddleware;
-use Hboot\Request;
-use Hboot\Response;
-use Hboot\Server\GracefulShutdown;
+use Pboot\Auth\Jwt;
+use Pboot\Application;
+use Pboot\Attribute\Get;
+use Pboot\Attribute\Post;
+use Pboot\Log\Logger;
+use Pboot\Middleware\AuthMiddleware;
+use Pboot\Middleware\LogMiddleware;
+use Pboot\Middleware\RateLimitMiddleware;
+use Pboot\Middleware\RequestIdMiddleware;
+use Pboot\Request;
+use Pboot\Response;
+use Pboot\Server\GracefulShutdown;
 
 const SECRET = 'demo-secret-key';
 
 /** 业务模型。 */
-final class Product extends Hboot\Model
+final class Product extends Pboot\Model
 {
-    #[Hboot\Attribute\Field(minLength: 2, maxLength: 50)]
+    #[Pboot\Attribute\Field(minLength: 2, maxLength: 50)]
     public string $name;
 
-    #[Hboot\Attribute\Field(ge: 0, le: 9999)]
+    #[Pboot\Attribute\Field(ge: 0, le: 9999)]
     public int $price = 0;
 }
 

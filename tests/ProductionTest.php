@@ -2,19 +2,19 @@
 
 declare(strict_types=1);
 
-namespace Hboot\Tests;
+namespace Pboot\Tests;
 
-use Hboot\Auth\Jwt;
-use Hboot\Application;
-use Hboot\Attribute\Get;
-use Hboot\Exception\HttpException;
-use Hboot\Log\Logger;
-use Hboot\Middleware\AuthMiddleware;
-use Hboot\Middleware\LogMiddleware;
-use Hboot\Middleware\RateLimitMiddleware;
-use Hboot\Request;
-use Hboot\Response;
-use Hboot\Server\GracefulShutdown;
+use Pboot\Auth\Jwt;
+use Pboot\Application;
+use Pboot\Attribute\Get;
+use Pboot\Exception\HttpException;
+use Pboot\Log\Logger;
+use Pboot\Middleware\AuthMiddleware;
+use Pboot\Middleware\LogMiddleware;
+use Pboot\Middleware\RateLimitMiddleware;
+use Pboot\Request;
+use Pboot\Response;
+use Pboot\Server\GracefulShutdown;
 use PHPUnit\Framework\TestCase;
 
 /** 需要鉴权的控制器。 */

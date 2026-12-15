@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hboot;
+namespace Pboot;
 
 /**
  * API 路由组。

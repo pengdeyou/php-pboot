@@ -1,7 +1,7 @@
 <?php
 
 /**
- * hboot 前置控制器（front controller）。
+ * pboot 前置控制器（front controller）。
  *
  * <p>用法：</p>
  * <pre>
@@ -15,14 +15,14 @@ declare(strict_types=1);
 
 require __DIR__ . '/../vendor/autoload.php';
 
-use Hboot\Application;
-use Hboot\Attribute\Delete;
-use Hboot\Attribute\Get;
-use Hboot\Attribute\Post;
-use Hboot\Middleware\CorsMiddleware;
-use Hboot\Model;
-use Hboot\Response;
-use Hboot\Server;
+use Pboot\Application;
+use Pboot\Attribute\Delete;
+use Pboot\Attribute\Get;
+use Pboot\Attribute\Post;
+use Pboot\Middleware\CorsMiddleware;
+use Pboot\Model;
+use Pboot\Response;
+use Pboot\Server;
 
 /** 数据模型。 */
 final class Item extends Model
@@ -43,7 +43,7 @@ final class ItemController
     #[Get('/')]
     public function index(): array
     {
-        return ['service' => 'hboot', 'version' => '0.3.0', 'routes' => ['GET /', 'GET /items', 'POST /items']];
+        return ['service' => 'pboot', 'version' => '0.3.0', 'routes' => ['GET /', 'GET /items', 'POST /items']];
     }
 
     #[Get('/items')]

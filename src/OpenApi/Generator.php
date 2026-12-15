@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Hboot\OpenApi;
+namespace Pboot\OpenApi;
 
-use Hboot\Model;
-use Hboot\Route;
-use Hboot\Router;
+use Pboot\Model;
+use Pboot\Route;
+use Pboot\Router;
 
 /**
  * OpenAPI 文档生成器。
@@ -55,7 +55,7 @@ final class Generator
         $document = [
             'openapi' => '3.1.0',
             'info' => [
-                'title' => 'hboot',
+                'title' => 'pboot',
                 'version' => '0.1.0',
             ],
             'paths' => $paths,

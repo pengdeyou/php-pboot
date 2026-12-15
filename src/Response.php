@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hboot;
+namespace Pboot;
 
 /**
  * 响应对象。

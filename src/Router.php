@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Hboot;
+namespace Pboot;
 
-use Hboot\Exception\HttpException;
+use Pboot\Exception\HttpException;
 
 /**
  * 路由器。

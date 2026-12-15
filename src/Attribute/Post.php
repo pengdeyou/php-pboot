@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hboot\Attribute;
+namespace Pboot\Attribute;
 
 /** POST 路由。 */
 #[\Attribute(\Attribute::TARGET_METHOD | \Attribute::IS_REPEATABLE)]

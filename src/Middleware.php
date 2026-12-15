@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hboot;
+namespace Pboot;
 
 /**
  * 中间件。

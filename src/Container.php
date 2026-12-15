@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hboot;
+namespace Pboot;
 
 /**
  * 依赖容器。
@@ -64,7 +64,7 @@ final class Container
      * 适合持有请求级状态的服务，比如包着数据库会话的 Service：</p>
      *
      * <pre>{@code
-     * $container->scoped(OrderService::class, fn () => new OrderService($container->get(HbatisSession::class)));
+     * $container->scoped(OrderService::class, fn () => new OrderService($container->get(PbatisSession::class)));
      * }</pre>
      */
     public function scoped(string $class, callable $factory): self

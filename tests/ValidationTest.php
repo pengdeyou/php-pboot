@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Hboot\Tests;
+namespace Pboot\Tests;
 
-use Hboot\Application;
-use Hboot\Attribute\Field;
-use Hboot\Attribute\Get;
-use Hboot\Attribute\Post;
-use Hboot\Model;
-use Hboot\Request;
+use Pboot\Application;
+use Pboot\Attribute\Field;
+use Pboot\Attribute\Get;
+use Pboot\Attribute\Post;
+use Pboot\Model;
+use Pboot\Request;
 use PHPUnit\Framework\TestCase;
 
 /** 带约束的模型。 */
@@ -91,7 +91,7 @@ class ValidationTest extends TestCase
         return $app;
     }
 
-    private function post(string $path, array $body): \Hboot\Response
+    private function post(string $path, array $body): \Pboot\Response
     {
         $request = Request::fromArray(
             'POST',
@@ -192,7 +192,7 @@ class ValidationTest extends TestCase
     // ---------- 数组元素转模型 ----------
 
     /** 向带 ItemsController 的应用发请求。 */
-    private function postBatches(string $path, array $body): \Hboot\Response
+    private function postBatches(string $path, array $body): \Pboot\Response
     {
         $app = new Application();
         $app->include(ItemsController::class);

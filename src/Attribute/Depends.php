@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hboot\Attribute;
+namespace Pboot\Attribute;
 
 /**
  * 依赖注入标记。

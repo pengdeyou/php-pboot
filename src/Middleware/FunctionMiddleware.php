@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Hboot\Middleware;
+namespace Pboot\Middleware;
 
-use Hboot\Middleware;
-use Hboot\Request;
-use Hboot\Response;
+use Pboot\Middleware;
+use Pboot\Request;
+use Pboot\Response;
 
 /**
  * 闭包中间件。

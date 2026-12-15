@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hboot\OpenApi;
+namespace Pboot\OpenApi;
 
 /**
  * Swagger UI 页面。
@@ -19,7 +19,7 @@ final class SwaggerUi
 {
     public function __construct(
         private readonly string $specUrl = '/openapi.json',
-        private readonly string $title = 'hboot API',
+        private readonly string $title = 'pboot API',
         private readonly string $cdnUrl = 'https://cdn.jsdelivr.net/npm/swagger-ui-dist@5',
     ) {
     }

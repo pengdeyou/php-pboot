@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Hboot;
+namespace Pboot;
 
-use Hboot\Attribute\Field;
-use Hboot\Exception\ValidationException;
+use Pboot\Attribute\Field;
+use Pboot\Exception\ValidationException;
 
 /**
  * 数据模型。

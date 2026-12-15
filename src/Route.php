@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Hboot;
+namespace Pboot;
 
 /**
  * 运行期路由。
  *
- * <p>由控制器方法上的 {@see \Hboot\Attribute\Route} 属性转换而来。</p>
+ * <p>由控制器方法上的 {@see \Pboot\Attribute\Route} 属性转换而来。</p>
  */
 final class Route
 {

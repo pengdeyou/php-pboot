@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Hboot\Testing;
+namespace Pboot\Testing;
 
-use Hboot\Response;
+use Pboot\Response;
 
 /**
  * 测试响应。

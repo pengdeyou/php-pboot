@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Hboot\Console;
+namespace Pboot\Console;
 
 /**
- * 项目脚手架命令（{@code hboot new}）。
+ * 项目脚手架命令（{@code pboot new}）。
  *
- * <p>生成一个开箱即用的 hboot 项目骨架：composer.json、前置控制器、示例控制器、
+ * <p>生成一个开箱即用的 pboot 项目骨架：composer.json、前置控制器、示例控制器、
  * README 与 .gitignore。</p>
  */
 final class ScaffoldCommand
@@ -63,12 +63,12 @@ final class ScaffoldCommand
             'composer.json' => <<<JSON
             {
                 "name": "app/{$name}",
-                "description": "{$name} —— 基于 hboot 的应用",
+                "description": "{$name} —— 基于 pboot 的应用",
                 "type": "project",
                 "license": "MIT",
                 "require": {
                     "php": ">=8.1",
-                    "hboot/hboot": "^0.5"
+                    "pboot/pboot": "^0.5"
                 },
                 "autoload": {
                     "psr-4": {
@@ -92,9 +92,9 @@ final class ScaffoldCommand
             require __DIR__ . '/../vendor/autoload.php';
 
             use {$namespace}\\Controller\\ItemController;
-            use Hboot\\Application;
-            use Hboot\\Middleware\\CorsMiddleware;
-            use Hboot\\Server;
+            use Pboot\\Application;
+            use Pboot\\Middleware\\CorsMiddleware;
+            use Pboot\\Server;
 
             \$app = new Application();
             \$app->use(new CorsMiddleware());
@@ -111,8 +111,8 @@ final class ScaffoldCommand
 
             namespace {$namespace}\\Controller;
 
-            use Hboot\\Attribute\\Get;
-            use Hboot\\Attribute\\Post;
+            use Pboot\\Attribute\\Get;
+            use Pboot\\Attribute\\Post;
 
             class ItemController
             {
@@ -154,7 +154,7 @@ final class ScaffoldCommand
             'README.md' => <<<MD
             # {$name}
 
-            基于 [hboot](https://github.com/phpboot/hboot)（仿 FastAPI 的 PHP 框架）的应用。
+            基于 [pboot](https://github.com/phpboot/pboot)（仿 FastAPI 的 PHP 框架）的应用。
 
             ## 运行
 

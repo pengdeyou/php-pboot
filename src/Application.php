@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Hboot;
+namespace Pboot;
 
-use Hboot\Attribute\Depends;
-use Hboot\Attribute\Route as RouteAttribute;
-use Hboot\Exception\HttpException;
-use Hboot\Exception\ValidationException;
-use Hboot\Middleware\FunctionMiddleware;
+use Pboot\Attribute\Depends;
+use Pboot\Attribute\Route as RouteAttribute;
+use Pboot\Exception\HttpException;
+use Pboot\Exception\ValidationException;
+use Pboot\Middleware\FunctionMiddleware;
 
 /**
  * 应用。
@@ -539,7 +539,7 @@ final class Application
      */
     public function swaggerUi(
         string $specUrl = '/openapi.json',
-        string $title = 'hboot API',
+        string $title = 'pboot API',
         string $cdnUrl = 'https://cdn.jsdelivr.net/npm/swagger-ui-dist@5',
     ): string {
         return (new OpenApi\SwaggerUi($specUrl, $title, $cdnUrl))->render();

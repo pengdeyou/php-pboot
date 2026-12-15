@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Hboot\Testing;
+namespace Pboot\Testing;
 
-use Hboot\Application;
-use Hboot\Request;
+use Pboot\Application;
+use Pboot\Request;
 
 /**
  * 测试客户端。

@@ -2,12 +2,12 @@
 <?php
 
 /**
- * hboot 命令行工具。
+ * pboot 命令行工具。
  *
  * <p>用法：</p>
  * <pre>
- * hboot new myapp          # 生成新项目骨架
- * hboot --help
+ * pboot new myapp          # 生成新项目骨架
+ * pboot --help
  * </pre>
  */
 
@@ -25,8 +25,8 @@ foreach ($autoload as $file) {
     }
 }
 
-if (!class_exists(\Hboot\Console\ScaffoldCommand::class)) {
-    fwrite(STDERR, "找不到 hboot 的 autoload，请先执行 composer install\n");
+if (!class_exists(\Pboot\Console\ScaffoldCommand::class)) {
+    fwrite(STDERR, "找不到 pboot 的 autoload，请先执行 composer install\n");
     exit(1);
 }
 
@@ -36,11 +36,11 @@ $args = array_slice($argv, 2);
 
 if ($command === null || in_array($command, ['-h', '--help', 'help'], true)) {
     echo <<<TXT
-    hboot —— 仿 FastAPI 的 PHP 框架
+    pboot —— 仿 FastAPI 的 PHP 框架
 
     用法：
-      hboot new <项目名> [选项]    生成新项目骨架
-      hboot --help                 显示本帮助
+      pboot new <项目名> [选项]    生成新项目骨架
+      pboot --help                 显示本帮助
 
     选项：
       --dir=<目录>                 目标父目录（默认当前目录）
@@ -50,7 +50,7 @@ if ($command === null || in_array($command, ['-h', '--help', 'help'], true)) {
 }
 
 if ($command !== 'new') {
-    fwrite(STDERR, "未知命令：{$command}（用 hboot --help 查看用法）\n");
+    fwrite(STDERR, "未知命令：{$command}（用 pboot --help 查看用法）\n");
     exit(1);
 }
 
@@ -68,12 +68,12 @@ foreach ($args as $arg) {
 }
 
 if ($name === null) {
-    fwrite(STDERR, "请指定项目名：hboot new <项目名>\n");
+    fwrite(STDERR, "请指定项目名：pboot new <项目名>\n");
     exit(1);
 }
 
 try {
-    [$root, $files] = (new \Hboot\Console\ScaffoldCommand())->handle($name, $dir);
+    [$root, $files] = (new \Pboot\Console\ScaffoldCommand())->handle($name, $dir);
 } catch (\Throwable $e) {
     fwrite(STDERR, '生成失败：' . $e->getMessage() . "\n");
     exit(1);

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hboot\Server;
+namespace Pboot\Server;
 
 /**
  * 优雅停机。

@@ -2,18 +2,18 @@
 
 declare(strict_types=1);
 
-namespace Hboot\Tests;
+namespace Pboot\Tests;
 
-use Hboot\Application;
-use Hboot\Attribute\Get;
-use Hboot\Container;
-use Hboot\Request;
-use Hboot\Response;
-use Hboot\ResponseEmitter;
-use Hboot\Server;
-use Hboot\Server\PhpServerRunner;
-use Hboot\Server\SwooleRunner;
-use Hboot\Server\WorkermanRunner;
+use Pboot\Application;
+use Pboot\Attribute\Get;
+use Pboot\Container;
+use Pboot\Request;
+use Pboot\Response;
+use Pboot\ResponseEmitter;
+use Pboot\Server;
+use Pboot\Server\PhpServerRunner;
+use Pboot\Server\SwooleRunner;
+use Pboot\Server\WorkermanRunner;
 use PHPUnit\Framework\TestCase;
 
 /** 简单控制器。 */
@@ -215,6 +215,6 @@ class ServerTest extends TestCase
 
     public function testPhpServerRunnerIsAvailable(): void
     {
-        $this->assertInstanceOf(\Hboot\Server\RunnerInterface::class, new PhpServerRunner());
+        $this->assertInstanceOf(\Pboot\Server\RunnerInterface::class, new PhpServerRunner());
     }
 }

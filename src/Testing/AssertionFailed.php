@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hboot\Testing;
+namespace Pboot\Testing;
 
 /**
  * 断言失败。

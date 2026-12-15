@@ -1,7 +1,7 @@
 <?php
 
 /**
- * hboot 性能基准。
+ * pboot 性能基准。
  *
  * <p>运行：{@code php benchmarks/bench.php [迭代次数]}</p>
  */
@@ -10,11 +10,11 @@ declare(strict_types=1);
 
 require __DIR__ . '/../vendor/autoload.php';
 
-use Hboot\Application;
-use Hboot\Attribute\Get;
-use Hboot\Attribute\Post;
-use Hboot\Model;
-use Hboot\Request;
+use Pboot\Application;
+use Pboot\Attribute\Get;
+use Pboot\Attribute\Post;
+use Pboot\Model;
+use Pboot\Request;
 
 final class BenchItem extends Model
 {
@@ -73,7 +73,7 @@ $bodyRequest = Request::fromArray(
     '{"name":"手机","qty":3}'
 );
 
-echo "hboot 性能基准（迭代 {$iterations} 次）\n";
+echo "pboot 性能基准（迭代 {$iterations} 次）\n";
 
 bench('直接调用控制器（上限基线）', $iterations, static function () use ($controller): void {
     $controller->item(42);

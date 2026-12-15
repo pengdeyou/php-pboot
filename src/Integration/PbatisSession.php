@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Hboot\Integration;
+namespace Pboot\Integration;
 
 /**
  * hbatis 会话提供者。
  *
  * <p>把 <a href="https://packagist.org/packages/hbatis/hbatis">hbatis ORM</a> 的
- * {@code Session} 接进 hboot：<b>每个请求一个会话</b>，配合
+ * {@code Session} 接进 pboot：<b>每个请求一个会话</b>，配合
  * {@see TransactionMiddleware} 自动提交 / 回滚。</p>
  *
  * <pre>{@code
@@ -17,24 +17,24 @@ namespace Hboot\Integration;
  *
  * // 2) 注册为「请求级」依赖（每请求一个 Session）
  * $app->container()->setScoped(
- *     HbatisSession::class,
- *     HbatisSession::fromEngine($hbatisEngine)
+ *     PbatisSession::class,
+ *     PbatisSession::fromEngine($hbatisEngine)
  * );
  *
  * // 3) 事务中间件
- * $app->use(new TransactionMiddleware($app->container()->get(HbatisSession::class)));
+ * $app->use(new TransactionMiddleware($app->container()->get(PbatisSession::class)));
  *
  * // 4) 控制器里直接注入
  * #[Get('/users')]
- * public function users(#[Depends(HbatisSession::class)] HbatisSession $db): array {
+ * public function users(#[Depends(PbatisSession::class)] PbatisSession $db): array {
  *     return $db->session()->query(User::class)->all();
  * }
  * }</pre>
  *
- * <p>hboot 本身不依赖 hbatis（弱类型引用 + 运行时检查），没装 hbatis 时
+ * <p>pboot 本身不依赖 hbatis（弱类型引用 + 运行时检查），没装 hbatis 时
  * 只有在真正调用时才会报错。</p>
  */
-final class HbatisSession
+final class PbatisSession
 {
     /** @var \Closure(): object */
     private \Closure $factory;
@@ -59,7 +59,7 @@ final class HbatisSession
     {
         if (!class_exists('Hbatis\\Orm\\SessionFactory')) {
             throw new \RuntimeException(
-                'HbatisSession 需要 hbatis/hbatis（composer require hbatis/hbatis）'
+                'PbatisSession 需要 hbatis/hbatis（composer require hbatis/hbatis）'
             );
         }
         return new self(static function () use ($engine): object {

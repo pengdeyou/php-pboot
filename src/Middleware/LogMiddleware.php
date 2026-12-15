@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Hboot\Middleware;
+namespace Pboot\Middleware;
 
-use Hboot\Exception\HttpException;
-use Hboot\Exception\ValidationException;
-use Hboot\Log\Logger;
-use Hboot\Middleware;
-use Hboot\Request;
-use Hboot\Response;
+use Pboot\Exception\HttpException;
+use Pboot\Exception\ValidationException;
+use Pboot\Log\Logger;
+use Pboot\Middleware;
+use Pboot\Request;
+use Pboot\Response;
 
 /**
  * 访问日志中间件。

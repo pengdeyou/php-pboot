@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hboot\Attribute;
+namespace Pboot\Attribute;
 
 /**
  * 路由属性。

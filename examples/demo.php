@@ -1,7 +1,7 @@
 <?php
 
 /**
- * hboot 演示：中间件链 + 异常处理器 + 请求体 JSON 自动解析。
+ * pboot 演示：中间件链 + 异常处理器 + 请求体 JSON 自动解析。
  *
  * <p>运行：{@code php examples/demo.php}</p>
  */
@@ -10,16 +10,16 @@ declare(strict_types=1);
 
 require __DIR__ . '/../vendor/autoload.php';
 
-use Hboot\Application;
-use Hboot\Attribute\Delete;
-use Hboot\Attribute\Depends;
-use Hboot\Attribute\Get;
-use Hboot\Attribute\Post;
-use Hboot\Exception\HttpException;
-use Hboot\Middleware\CorsMiddleware;
-use Hboot\Model;
-use Hboot\Request;
-use Hboot\Response;
+use Pboot\Application;
+use Pboot\Attribute\Delete;
+use Pboot\Attribute\Depends;
+use Pboot\Attribute\Get;
+use Pboot\Attribute\Post;
+use Pboot\Exception\HttpException;
+use Pboot\Middleware\CorsMiddleware;
+use Pboot\Model;
+use Pboot\Request;
+use Pboot\Response;
 
 /** 数据模型（Pydantic 风格）。 */
 final class Item extends Model

@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Hboot\Server;
+namespace Pboot\Server;
 
-use Hboot\Request;
-use Hboot\Response;
-use Hboot\ResponseEmitter;
+use Pboot\Request;
+use Pboot\Response;
+use Pboot\ResponseEmitter;
 
 /**
  * PHP 内置服务器运行器。

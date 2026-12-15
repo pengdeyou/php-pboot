@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Hboot\Tests;
+namespace Pboot\Tests;
 
-use Hboot\ApiRouter;
-use Hboot\Application;
-use Hboot\Attribute\Get;
-use Hboot\Model;
-use Hboot\Request;
+use Pboot\ApiRouter;
+use Pboot\Application;
+use Pboot\Attribute\Get;
+use Pboot\Model;
+use Pboot\Request;
 use PHPUnit\Framework\TestCase;
 
 /** 分组路由用的控制器。 */

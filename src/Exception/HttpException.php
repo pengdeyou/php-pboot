@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Hboot\Exception;
+namespace Pboot\Exception;
 
 /**
  * HTTP 异常。

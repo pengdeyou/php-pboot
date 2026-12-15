@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Hboot\Middleware;
+namespace Pboot\Middleware;
 
-use Hboot\Auth\Jwt;
-use Hboot\Exception\HttpException;
-use Hboot\Middleware;
-use Hboot\Request;
-use Hboot\Response;
+use Pboot\Auth\Jwt;
+use Pboot\Exception\HttpException;
+use Pboot\Middleware;
+use Pboot\Request;
+use Pboot\Response;
 
 /**
  * 鉴权中间件。

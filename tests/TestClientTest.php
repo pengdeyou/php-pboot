@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace Hboot\Tests;
+namespace Pboot\Tests;
 
-use Hboot\Application;
-use Hboot\Attribute\Field;
-use Hboot\Attribute\Get;
-use Hboot\Attribute\Post;
-use Hboot\Model;
-use Hboot\Testing\AssertionFailed;
-use Hboot\Testing\TestClient;
+use Pboot\Application;
+use Pboot\Attribute\Field;
+use Pboot\Attribute\Get;
+use Pboot\Attribute\Post;
+use Pboot\Model;
+use Pboot\Testing\AssertionFailed;
+use Pboot\Testing\TestClient;
 use PHPUnit\Framework\TestCase;
 
 /** 测试用模型。 */
@@ -153,7 +153,7 @@ class TestClientTest extends TestCase
 class HeaderController
 {
     #[Get('/header')]
-    public function header(\Hboot\Request $request): array
+    public function header(\Pboot\Request $request): array
     {
         return ['token' => $request->header('X-Token')];
     }

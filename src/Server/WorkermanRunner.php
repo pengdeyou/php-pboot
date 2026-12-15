@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Hboot\Server;
+namespace Pboot\Server;
 
-use Hboot\Request;
-use Hboot\Response;
+use Pboot\Request;
+use Pboot\Response;
 
 /**
  * Workerman 运行器。
@@ -18,7 +18,7 @@ use Hboot\Response;
  * }</pre>
  *
  * <p>与 Swoole 同样的注意点：进程常驻，容器里的单例会被所有请求共享，
- * 需要「每请求一个」的依赖请用 {@see \Hboot\Container::setScoped()} 注册。</p>
+ * 需要「每请求一个」的依赖请用 {@see \Pboot\Container::setScoped()} 注册。</p>
  */
 final class WorkermanRunner implements RunnerInterface
 {
@@ -32,7 +32,7 @@ final class WorkermanRunner implements RunnerInterface
     /**
      * 用 Workerman 承载应用。
      */
-    public function serve(\Hboot\Application $app): void
+    public function serve(\Pboot\Application $app): void
     {
         if (!class_exists(\Workerman\Worker::class)) {
             throw new \RuntimeException(
@@ -45,10 +45,10 @@ final class WorkermanRunner implements RunnerInterface
 
         $worker->onMessage = function (object $connection, object $request) use ($app): void {
             try {
-                $hbootRequest = Request::fromWorkerman($request);
-                $hbootResponse = $app->handle($hbootRequest);
+                $pbootRequest = Request::fromWorkerman($request);
+                $pbootResponse = $app->handle($pbootRequest);
             } catch (\Throwable $e) {
-                $hbootResponse = $this->debug
+                $pbootResponse = $this->debug
                     ? Response::json(['detail' => $e->getMessage(), 'exception' => $e::class], 500)
                     : Response::json(['detail' => 'Internal Server Error'], 500);
             } finally {
@@ -58,9 +58,9 @@ final class WorkermanRunner implements RunnerInterface
             // Workerman 是可选依赖，用动态类名避免静态引用
             $responseClass = 'Workerman\\Protocols\\Http\\Response';
             $connection->send(new $responseClass(
-                $hbootResponse->status,
-                $hbootResponse->headers,
-                $hbootResponse->body()
+                $pbootResponse->status,
+                $pbootResponse->headers,
+                $pbootResponse->body()
             ));
         };
 
@@ -83,13 +83,13 @@ final class WorkermanRunner implements RunnerInterface
         $worker = new \Workerman\Worker($this->listen);
         $worker->count = $this->workers;
         $worker->onMessage = static function (object $connection, object $request) use ($handler): void {
-            $hbootResponse = $handler(Request::fromWorkerman($request));
+            $pbootResponse = $handler(Request::fromWorkerman($request));
             // Workerman 是可选依赖，用动态类名避免静态引用
             $responseClass = 'Workerman\\Protocols\\Http\\Response';
             $connection->send(new $responseClass(
-                $hbootResponse->status,
-                $hbootResponse->headers,
-                $hbootResponse->body()
+                $pbootResponse->status,
+                $pbootResponse->headers,
+                $pbootResponse->body()
             ));
         };
         \Workerman\Worker::runAll();
