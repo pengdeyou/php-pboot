@@ -18,7 +18,7 @@ final class Response
     public function __construct(
         public readonly mixed $body = null,
         public readonly int $status = 200,
-        public readonly array $headers = [],
+        public array $headers = [],
     ) {
     }
 

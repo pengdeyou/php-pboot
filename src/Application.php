@@ -8,6 +8,7 @@ use Hboot\Attribute\Depends;
 use Hboot\Attribute\Route as RouteAttribute;
 use Hboot\Exception\HttpException;
 use Hboot\Exception\ValidationException;
+use Hboot\Middleware\FunctionMiddleware;
 
 /**
  * 应用。
@@ -26,10 +27,24 @@ final class Application
     private Router $router;
     private Container $container;
 
+    /** @var Middleware[] 中间件链 */
+    private array $middlewares = [];
+
+    /** @var array<class-string, callable> 异常处理器 */
+    private array $exceptionHandlers = [];
+
     public function __construct(?Container $container = null)
     {
         $this->router = new Router();
         $this->container = $container ?? new Container();
+
+        // 默认异常处理器：用户注册同名处理器即覆盖
+        $this->exceptionHandler(ValidationException::class, static fn (ValidationException $e): Response
+            => Response::json($e->detail(), 422));
+        $this->exceptionHandler(HttpException::class, static fn (HttpException $e): Response
+            => Response::json($e->detail(), $e->statusCode));
+        $this->exceptionHandler(\Throwable::class, static fn (\Throwable $e): Response
+            => Response::json(['detail' => 'Internal Server Error'], 500));
     }
 
     /** 路由器。 */
@@ -42,6 +57,57 @@ final class Application
     public function container(): Container
     {
         return $this->container;
+    }
+
+    /**
+     * 注册中间件。
+     *
+     * <p>调用闭包会被适配成 {@see \Hbatis\Middleware\FunctionMiddleware}。</p>
+     *
+     * <p><b>顺序</b>：与 FastAPI / Starlette 一致 —— <b>最后注册的中间件在最外层、先执行</b>。
+     * 注册 m1、m2、m3 时，请求依次经过 m3 → m2 → m1 → 路由，响应再原路返回 m1 → m2 → m3。</p>
+     */
+    public function use(Middleware|callable $middleware): self
+    {
+        if (!$middleware instanceof Middleware) {
+            $middleware = new FunctionMiddleware($middleware);
+        }
+        $this->middlewares[] = $middleware;
+        return $this;
+    }
+
+    /**
+     * 以装饰器形式注册中间件（FastAPI 风格）。
+     *
+     * <pre>{@code
+     * $app->middleware(function (Request $request, callable $next): Response {
+     *     return $next($request);
+     * });
+     * }</pre>
+     */
+    public function middleware(callable $handler): self
+    {
+        return $this->use($handler);
+    }
+
+    /**
+     * 注册异常处理器。
+     *
+     * <p>按异常类型精确匹配，其次匹配父类；{@code Throwable} 可作兜底处理器。</p>
+     *
+     * @param class-string $exceptionClass
+     * @param callable(\Throwable, Request): Response $handler
+     */
+    public function exceptionHandler(string $exceptionClass, callable $handler): self
+    {
+        $this->exceptionHandlers[$exceptionClass] = $handler;
+        return $this;
+    }
+
+    /** 已注册的异常处理器。 */
+    public function exceptionHandlers(): array
+    {
+        return $this->exceptionHandlers;
     }
 
     /**
@@ -75,11 +141,94 @@ final class Application
     }
 
     /**
-     * 分发请求。
+     * 便捷入口：从超全局变量取请求并分发（含请求体解析失败的处理）。
+     *
+     * <p>JSON 解析失败发生在 {@see Request::fromGlobals()} 阶段、{@see handle()} 之前，
+     * 这里统一兜住并交给异常处理器，转成 400 响应。</p>
+     */
+    public function handleGlobals(): Response
+    {
+        try {
+            $request = Request::fromGlobals();
+        } catch (\Throwable $e) {
+            $handler = $this->resolveExceptionHandler($e);
+            if ($handler === null) {
+                throw $e;
+            }
+            return $handler($e, new Request('GET', '/'));
+        }
+        return $this->handle($request);
+    }
+
+    /**
+     * 分发请求（走中间件链）。
+     *
+     * <p>中间件在异常处理之外层：也就是说中间件能看到已被转换成响应的异常结果。</p>
+     */
+    public function handle(Request $request): Response
+    {
+        $core = fn (Request $req): Response => $this->dispatch($req);
+
+        // 最后注册的中间件在最外层：按注册顺序逐层包裹
+        $chain = $core;
+        foreach ($this->middlewares as $middleware) {
+            $next = $chain;
+            $chain = fn (Request $req): Response => $middleware->handle($req, $next);
+        }
+
+        return $chain($request);
+    }
+
+    /**
+     * 路由分发 + 异常处理（异常处理在中间件链内层）。
+     *
+     * @throws HttpException 路由不存在或方法不匹配（未被异常处理器捕获时）
+     */
+    private function dispatch(Request $request): Response
+    {
+        try {
+            return $this->route($request);
+        } catch (\Throwable $e) {
+            $handler = $this->resolveExceptionHandler($e);
+            if ($handler === null) {
+                throw $e;
+            }
+            return $handler($e, $request);
+        }
+    }
+
+    /**
+     * 查找异常处理器：精确类型 → 父类 → 接口 → Throwable 兜底。
+     *
+     * <p>取<b>最具体</b>的那个：注册了 {@code Throwable} 兜底也不抢走
+     * {@code HttpException} 这类更精确的处理器。</p>
+     *
+     * @return callable(\Throwable, Request): Response|null
+     */
+    private function resolveExceptionHandler(\Throwable $e): ?callable
+    {
+        if (isset($this->exceptionHandlers[$e::class])) {
+            return $this->exceptionHandlers[$e::class];
+        }
+        foreach (class_parents($e) as $parent) {
+            if (isset($this->exceptionHandlers[$parent])) {
+                return $this->exceptionHandlers[$parent];
+            }
+        }
+        foreach (class_implements($e) as $interface) {
+            if (isset($this->exceptionHandlers[$interface])) {
+                return $this->exceptionHandlers[$interface];
+            }
+        }
+        return null;
+    }
+
+    /**
+     * 路由匹配与调用。
      *
      * @throws HttpException 路由不存在或方法不匹配
      */
-    public function handle(Request $request): Response
+    private function route(Request $request): Response
     {
         $matched = $this->router->match($request->method, $request->path);
         if ($matched === null) {
@@ -88,13 +237,7 @@ final class Application
 
         [$route, $pathParams] = $matched;
 
-        try {
-            $result = ($route->handler)(...$this->resolveArguments($route, $request, $pathParams));
-        } catch (ValidationException $e) {
-            return Response::json($e->detail(), 422);
-        } catch (HttpException $e) {
-            return Response::json($e->detail(), $e->statusCode);
-        }
+        $result = ($route->handler)(...$this->resolveArguments($route, $request, $pathParams));
 
         if ($result instanceof Response) {
             return $result;

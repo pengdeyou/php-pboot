@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace Hboot;
 
+use Hboot\Exception\HttpException;
+
 /**
  * 请求对象。
  *
- * <p>对应 FastAPI 的 {@code Request}：承载路径参数、查询参数、请求体与请求头。</p>
+ * <p>对应 FastAPI 的 {@code Request}：承载路径参数、查询参数、请求体与请求头。
+ * {@see fromGlobals()} 会按 Content-Type 自动解析请求体（JSON 直接解码）。</p>
  */
 final class Request
 {
@@ -17,6 +20,7 @@ final class Request
      * @param array<string, mixed> $body 请求体（已解码）
      * @param array<string, string> $headers 请求头
      * @param array<string, string> $cookies Cookie
+     * @param string $rawBody 原始请求体
      */
     public function __construct(
         public readonly string $method,
@@ -26,7 +30,107 @@ final class Request
         public readonly array $body = [],
         public readonly array $headers = [],
         public readonly array $cookies = [],
+        public readonly string $rawBody = '',
     ) {
+    }
+
+    /**
+     * 从 PHP 超全局变量构造请求，并自动解析请求体。
+     *
+     * <p>请求体按 Content-Type 解析：{@code application/json} 走 JSON 解码，
+     * {@code application/x-www-form-urlencoded} / {@code multipart/form-data} 走表单。
+     * JSON 非法时抛 400。</p>
+     */
+    public static function fromGlobals(): self
+    {
+        $server = $_SERVER;
+        $method = strtoupper((string) ($server['REQUEST_METHOD'] ?? 'GET'));
+        $uri = (string) ($server['REQUEST_URI'] ?? '/');
+        $path = parse_url($uri, PHP_URL_PATH) ?: '/';
+
+        $headers = self::headersFromServer($server);
+        $raw = (string) (file_get_contents('php://input') ?: '');
+        [$body, $raw] = self::parseBody($raw, $headers['Content-Type'] ?? '', $_POST);
+
+        return new self($method, $path, [], $_GET, $body, $headers, $_COOKIE, $raw);
+    }
+
+    /**
+     * 从显式数据构造请求（便于测试与 CLI 场景）。
+     *
+     * @param array<string, mixed> $server
+     * @param array<string, mixed> $query
+     * @param array<string, string> $cookies
+     */
+    public static function fromArray(
+        string $method,
+        string $path,
+        array $server = [],
+        array $query = [],
+        array $cookies = [],
+        string $rawBody = '',
+    ): self {
+        $headers = self::headersFromServer($server);
+        [$body, $raw] = self::parseBody($rawBody, $headers['Content-Type'] ?? '', $_POST);
+
+        return new self(strtoupper($method), $path, [], $query, $body, $headers, $cookies, $raw);
+    }
+
+    /**
+     * 从 {@code $_SERVER} 提取请求头。
+     *
+     * @param array<string, mixed> $server
+     * @return array<string, string>
+     */
+    private static function headersFromServer(array $server): array
+    {
+        $headers = [];
+        foreach ($server as $key => $value) {
+            $key = (string) $key;
+            if (str_starts_with($key, 'HTTP_')) {
+                $name = str_replace(' ', '-', ucwords(strtolower(str_replace('_', ' ', substr($key, 5)))));
+                $headers[$name] = (string) $value;
+            }
+        }
+        if (isset($server['CONTENT_TYPE'])) {
+            $headers['Content-Type'] = (string) $server['CONTENT_TYPE'];
+        }
+        if (isset($server['CONTENT_LENGTH'])) {
+            $headers['Content-Length'] = (string) $server['CONTENT_LENGTH'];
+        }
+        return $headers;
+    }
+
+    /**
+     * 解析请求体。
+     *
+     * @param array<string, mixed> $post 表单数据
+     * @return array{0: array<string, mixed>, 1: string} 解码后的请求体与原始报文
+     * @throws HttpException JSON 非法（400）
+     */
+    private static function parseBody(string $raw, string $contentType, array $post): array
+    {
+        if ($raw === '') {
+            return [$post, ''];
+        }
+
+        $type = strtolower(trim(explode(';', $contentType)[0]));
+        if ($type === 'application/json' || str_ends_with($type, '+json')) {
+            try {
+                $decoded = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
+            } catch (\JsonException $e) {
+                throw new HttpException(400, 'JSON 解析失败：' . $e->getMessage());
+            }
+            if (!is_array($decoded)) {
+                throw new HttpException(400, 'JSON 请求体必须是对象或数组');
+            }
+            return [$decoded, $raw];
+        }
+
+        // 非 JSON：按表单处理
+        $parsed = [];
+        parse_str($raw, $parsed);
+        return [$parsed !== [] ? $parsed : $post, $raw];
     }
 
     /** 路径参数。 */

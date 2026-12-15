@@ -63,6 +63,54 @@ $response = $app->handle(new Request('GET', '/items/42'));
 | `/openapi.json` | `$app->openApi()` |
 | `app.include_router()` | `$app->include(Controller::class)` |
 | ASGI app | `Application::handle(Request): Response` |
+| `@app.middleware("http")` | `$app->use(fn (Request $r, callable $next) => ...)` |
+| `@app.exception_handler(E)` | `$app->exceptionHandler(E::class, fn (Throwable $e, Request $r) => ...)` |
+| 请求体自动解析 | `Request::fromGlobals()` 按 Content-Type 自动解码 JSON |
+
+## 中间件链
+
+```php
+$app->use(function (Request $request, callable $next): Response {
+    $start = microtime(true);
+    $response = $next($request);
+    $response->headers['X-Time'] = sprintf('%.4fms', (microtime(true) - $start) * 1000);
+    return $response;
+});
+```
+
+中间件是 `Hboot\Middleware` 接口的实现，也可以直接传闭包（自动适配）。
+内置 `Hboot\Middleware\CorsMiddleware`（跨域，含 OPTIONS 预检短路）。
+
+**顺序与 FastAPI / Starlette 一致：最后注册的中间件在最外层、先执行。**
+注册 m1、m2、m3 时，请求依次经过 `m3 → m2 → m1 → 路由`，响应再原路返回 `m1 → m2 → m3`。
+中间件可以不调用 `$next` 直接短路返回。
+
+## 异常处理器
+
+```php
+$app->exceptionHandler(BizException::class, fn (Throwable $e, Request $request) => Response::json(
+    ['detail' => $e->getMessage()], 404
+));
+```
+
+匹配顺序：**精确类型 → 父类 → 接口 → Throwable 兜底**，取最具体的那一个
+（注册了 `Throwable` 兜底也不会抢走 `HttpException` 这类更精确的处理器）。
+
+内置默认处理器：`ValidationException` → 422、`HttpException` → 对应状态码、其它 → 500。
+注册同名处理器即覆盖默认值。
+
+## 请求体 JSON 自动解析
+
+```php
+$request = Request::fromGlobals();   // 按 Content-Type 自动解析
+$response = $app->handle($request);
+```
+
+- `application/json`（含 `+json`）→ JSON 解码；格式非法抛 400
+- `application/x-www-form-urlencoded` / `multipart/form-data` → 表单解析
+- 解析后的内容直接进模型校验（`Item` 之类），失败返回 422
+
+也可以显式构造：`Request::fromArray('POST', '/items', ['CONTENT_TYPE' => 'application/json'], [], [], '{"name":"x"}')`。
 
 ## 参数解析规则
 
@@ -91,15 +139,18 @@ $response = $app->handle(new Request('GET', '/items/42'));
 
 ```
 src/
-  Application.php          应用：登记控制器、分发请求、装配依赖
+  Application.php          应用：登记控制器、分发请求、装配依赖、异常处理
   Router.php               路由表与路径模板匹配
   Route.php                运行期路由
   Request.php / Response.php / Json.php
   Model.php                数据模型（类型声明 + 校验）
   Container.php            依赖容器
+  Middleware.php           中间件接口
+  Middleware/              FunctionMiddleware、CorsMiddleware
   Attribute/               路由属性、Depends
   Exception/               HttpException、ValidationException
   OpenApi/Generator.php    OpenAPI 3.1 生成器
+examples/demo.php          中间件 + 异常处理 + JSON 解析演示
 ```
 
 ## 开发
@@ -107,6 +158,7 @@ src/
 ```bash
 composer install
 composer test
+php examples/demo.php   # 中间件 / 异常处理 / JSON 解析演示
 ```
 
 ## 许可
