@@ -64,6 +64,11 @@ final class WorkermanRunner implements RunnerInterface
             ));
         };
 
+        // 优雅停机：进程退出前清理请求级依赖
+        $worker->onWorkerStop = function () use ($app): void {
+            $app->reset();
+        };
+
         \Workerman\Worker::runAll();
     }
 

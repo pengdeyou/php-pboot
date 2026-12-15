@@ -31,6 +31,9 @@ class Worker
     /** @var callable|null */
     public $onMessage = null;
 
+    /** @var callable|null */
+    public $onWorkerStop = null;
+
     public function __construct(string $listen = '')
     {
         $this->listen = $listen;

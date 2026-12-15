@@ -67,6 +67,14 @@ final class SwooleRunner implements RunnerInterface
             $response->end($hbootResponse->body());
         });
 
+        // 优雅停机：worker 退出前清理请求级依赖
+        $server->on('WorkerStop', function () use ($app): void {
+            $app->reset();
+        });
+        $server->on('Shutdown', function () use ($app): void {
+            $app->reset();
+        });
+
         $server->start();
     }
 

@@ -275,7 +275,20 @@ final class Application
     public function handle(Request $request): Response
     {
         $chain = $this->chain ??= $this->buildChain();
-        return $chain($request);
+
+        try {
+            return $chain($request);
+        } catch (\Throwable $e) {
+            // 异常在最外层统一处理：中间件抛出的 HttpException（401 / 429 等）
+            // 也会变成对应状态的响应；而意外异常继续上抛给 Server。
+            // 注意：异常是「穿过」中间件链后才在这里转换的，
+            // 所以事务中间件仍能在中间看到异常并正确回滚。
+            $handler = $this->resolveExceptionHandler($e);
+            if ($handler === null) {
+                throw $e;
+            }
+            return $handler($e, $request);
+        }
     }
 
     /**
@@ -300,15 +313,7 @@ final class Application
      */
     private function dispatch(Request $request): Response
     {
-        try {
-            return $this->route($request);
-        } catch (\Throwable $e) {
-            $handler = $this->resolveExceptionHandler($e);
-            if ($handler === null) {
-                throw $e;
-            }
-            return $handler($e, $request);
-        }
+        return $this->route($request);
     }
 
     /**

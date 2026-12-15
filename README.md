@@ -125,6 +125,77 @@ $response = $app->handle($request);
 
 也可以显式构造：`Request::fromArray('POST', '/items', ['CONTENT_TYPE' => 'application/json'], [], [], '{"name":"x"}')`。
 
+## 生产就绪组件
+
+### 鉴权（JWT，零依赖 HS256）
+
+```php
+use Hboot\Auth\Jwt;
+use Hboot\Middleware\AuthMiddleware;
+
+$token = Jwt::encode(['sub' => '42', 'role' => 'admin'], $secret, ttl: 3600);
+
+$app->use(new AuthMiddleware(secret: $secret));   // 默认必需，缺令牌 → 401
+// $app->use(new AuthMiddleware($secret, required: false));  // 可选
+
+// 控制器里取令牌声明
+$claims = $request->context()->get('auth');
+```
+
+### 限流
+
+```php
+$app->use(new RateLimitMiddleware(limit: 60, window: 60));                    // 每 IP 每分钟 60 次
+$app->use(new RateLimitMiddleware(limit: 1000, window: 3600, key: 'user_id')); // 按上下文里的键
+```
+
+超出返回 **429** 并带 `Retry-After` / `X-RateLimit-*` 响应头。
+> 计数存在进程内存里，多 worker / 多机部署请换成共享存储（Redis 的 INCR + EXPIRE）。
+
+### 结构化日志
+
+```php
+use Hboot\Log\Logger;
+use Hboot\Middleware\LogMiddleware;
+
+$logger = new Logger(level: 'info', stream: 'php://stderr');
+$app->use(new LogMiddleware($logger));
+```
+
+每请求一条 JSON 行，便于 ELK / Loki 采集：
+
+```json
+{"time":"2026-01-01T00:00:00+08:00","level":"info","message":"请求完成",
+ "method":"GET","path":"/api/products","status":200,"duration_ms":1.48,"request_id":"3eedff8b…"}
+```
+
+### 优雅停机
+
+```php
+use Hboot\Server\GracefulShutdown;
+
+$shutdown = new GracefulShutdown();
+$shutdown->listen();                                  // SIGTERM / SIGINT
+$shutdown->onStop(function () use ($app): void {
+    $app->reset();                                    // 清理请求级依赖
+});
+
+while (!$shutdown->shouldStop()) {
+    handleOneRequest();
+}
+$shutdown->shutdown();
+```
+
+Swoole / Workerman 运行器已内置 `WorkerStop` / `Shutdown` 钩子，收到停机信号会自动清理。
+
+### 异常与中间件的协作
+
+异常在**最外层**统一转换成响应，所以中间件抛出的 `HttpException`（401 / 429 等）
+也会变成对应状态的响应；同时异常是**穿过**中间件链之后才转换的，
+所以事务中间件仍能在中间看到异常并正确回滚。
+
+完整示例见 `examples/production.php`。
+
 ## 路由组与子路由
 
 对应 FastAPI 的 `APIRouter`：带前缀与标签的一组路由。
@@ -455,7 +526,10 @@ src/
   Middleware.php           中间件接口
   Middleware/              FunctionMiddleware、CorsMiddleware
   ApiRouter.php            路由组（前缀 + 标签，可嵌套）
+  Auth/Jwt.php             JWT（HS256，零依赖）
+  Log/Logger.php           结构化日志（JSON 行）
   Attribute/               路由属性、Depends、Field（字段约束）
+  Middleware/              Auth、RateLimit、Log、RequestId、Cors、Function
   Exception/               HttpException、ValidationException
   OpenApi/Generator.php    OpenAPI 3.1 生成器
   Server.php               前置控制器：取请求 → 分发 → 写响应
@@ -468,6 +542,7 @@ src/
 bin/hboot                  命令行入口
 public/index.php           标准前置控制器
 examples/demo.php          中间件 + 异常处理 + JSON 解析演示
+examples/production.php    鉴权 + 限流 + 日志 + 优雅停机
 benchmarks/bench.php       性能基准
 ```
 
