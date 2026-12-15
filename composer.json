@@ -1,0 +1,48 @@
+{
+    "name": "hboot/hboot",
+    "description": "hboot —— 仿 FastAPI 的 PHP 框架：属性式路由、依赖注入、模型校验、自动生成 OpenAPI 文档",
+    "type": "library",
+    "license": "MIT",
+    "keywords": [
+        "framework",
+        "fastapi",
+        "router",
+        "dependency-injection",
+        "openapi",
+        "php",
+        "validation"
+    ],
+    "homepage": "https://gitee.com/phpboot/hboot",
+    "authors": [
+        {
+            "name": "Dayu",
+            "role": "Developer"
+        }
+    ],
+    "require": {
+        "php": ">=8.1"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^10.5"
+    },
+    "autoload": {
+        "psr-4": {
+            "Hboot\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Hboot\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit"
+    },
+    "config": {
+        "sort-packages": true
+    },
+    "support": {
+        "issues": "https://gitee.com/phpboot/hboot/issues",
+        "source": "https://gitee.com/phpboot/hboot"
+    }
+}

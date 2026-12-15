@@ -1,0 +1,97 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hboot;
+
+use Hboot\Exception\HttpException;
+
+/**
+ * 路由器。
+ *
+ * <p>负责登记路由并按「方法 + 路径」匹配请求，
+ * 路径模板语法与 FastAPI 一致：{@code /items/{item_id}}。</p>
+ */
+final class Router
+{
+    /** @var array<int, Route> 已登记路由 */
+    private array $routes = [];
+
+    /** 登记路由。 */
+    public function add(Route $route): self
+    {
+        $this->routes[] = $route;
+        return $this;
+    }
+
+    /** 已登记的路由。 */
+    public function routes(): array
+    {
+        return $this->routes;
+    }
+
+    /**
+     * 匹配路由。
+     *
+     * @return array{0: Route, 1: array<string, string>}|null 命中时返回路由与路径参数
+     * @throws HttpException 路径存在但方法不匹配（405）
+     */
+    public function match(string $method, string $path): ?array
+    {
+        $method = strtoupper($method);
+        $pathMatched = false;
+
+        foreach ($this->routes as $route) {
+            $params = self::matchPath($route->path, $path);
+            if ($params === null) {
+                continue;
+            }
+            $pathMatched = true;
+            if (in_array($method, $route->methods, true)) {
+                return [$route, $params];
+            }
+        }
+
+        if ($pathMatched) {
+            throw new HttpException(405, 'Method Not Allowed');
+        }
+        return null;
+    }
+
+    /**
+     * 路径模板匹配；命中返回路径参数。
+     *
+     * @return array<string, string>|null
+     */
+    public static function matchPath(string $template, string $path): ?array
+    {
+        // 先按占位符切分，再逐段转义：直接 preg_quote 整条模板会把 {id} 变成 \{id\}，占位符就认不出了
+        $parts = preg_split(
+            '/(\{[A-Za-z_][A-Za-z0-9_]*\})/',
+            $template,
+            -1,
+            PREG_SPLIT_DELIM_CAPTURE
+        ) ?: [];
+
+        $pattern = '';
+        foreach ($parts as $part) {
+            if (preg_match('/^\{([A-Za-z_][A-Za-z0-9_]*)\}$/', $part, $matches) === 1) {
+                $pattern .= '(?P<' . $matches[1] . '>[^/]+)';
+                continue;
+            }
+            $pattern .= preg_quote($part, '#');
+        }
+
+        if (preg_match('#^' . $pattern . '$#', $path, $matches) !== 1) {
+            return null;
+        }
+
+        $params = [];
+        foreach ($matches as $key => $value) {
+            if (!is_int($key)) {
+                $params[$key] = $value;
+            }
+        }
+        return $params;
+    }
+}

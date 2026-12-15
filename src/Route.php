@@ -1,0 +1,32 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Hboot;
+
+/**
+ * 运行期路由。
+ *
+ * <p>由控制器方法上的 {@see \Hboot\Attribute\Route} 属性转换而来。</p>
+ */
+final class Route
+{
+    /**
+     * @param string[] $methods HTTP 方法
+     * @param callable $handler 处理函数
+     * @param class-string $controller 控制器类名
+     * @param string[] $tags 分组标签
+     * @param array<string, mixed> $extra 额外的 OpenAPI 扩展信息
+     */
+    public function __construct(
+        public readonly string $path,
+        public readonly array $methods,
+        public readonly \Closure $handler,
+        public readonly string $controller,
+        public readonly string $action,
+        public readonly string $summary = '',
+        public readonly array $tags = [],
+        public readonly array $extra = [],
+    ) {
+    }
+}
