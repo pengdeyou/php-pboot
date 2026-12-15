@@ -18,6 +18,7 @@ final class Route
      * @param string[] $tags 分组标签
      * @param array<string, mixed> $extra 额外的 OpenAPI 扩展信息
      * @param array<int, array<string, mixed>> $params 预编译的参数元数据（避免每请求反射）
+     * @param class-string|null $returnType 返回类型（进 OpenAPI 响应 schema）
      */
     public function __construct(
         public readonly string $path,
@@ -29,6 +30,7 @@ final class Route
         public readonly array $tags = [],
         public readonly array $extra = [],
         public readonly array $params = [],
+        public readonly ?string $returnType = null,
     ) {
     }
 }

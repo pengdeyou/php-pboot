@@ -144,6 +144,7 @@ final class Application
                     $routeAttribute->tags,
                     $routeAttribute->extra,
                     self::describeParameters($method),
+                    self::describeReturnType($method),
                 ));
             }
         }
@@ -312,6 +313,15 @@ final class Application
     }
 
     /**
+     * 返回类型（用于 OpenAPI 响应 schema）。
+     */
+    private static function describeReturnType(\ReflectionMethod $method): ?string
+    {
+        $type = $method->getReturnType();
+        return $type instanceof \ReflectionNamedType ? $type->getName() : null;
+    }
+
+    /**
      * 预编译控制器方法的参数元数据。
      *
      * <p>路由登记时算一次，请求期直接用数组，省掉每请求的反射开销。</p>
@@ -439,5 +449,46 @@ final class Application
     public function openApi(): array
     {
         return (new OpenApi\Generator($this->router))->generate();
+    }
+
+    /**
+     * Swagger UI 页面 HTML。
+     *
+     * @param string $specUrl 文档地址
+     * @param string $title 页面标题
+     * @param string $cdnUrl Swagger UI 静态资源地址（可换成自托管路径）
+     */
+    public function swaggerUi(
+        string $specUrl = '/openapi.json',
+        string $title = 'hboot API',
+        string $cdnUrl = 'https://cdn.jsdelivr.net/npm/swagger-ui-dist@5',
+    ): string {
+        return (new OpenApi\SwaggerUi($specUrl, $title, $cdnUrl))->render();
+    }
+
+    /**
+     * 注册文档路由：{@code GET /openapi.json} 与 {@code GET /docs}。
+     *
+     * <p>对应 FastAPI 的默认行为（{@code /docs} 与 {@code /openapi.json}）。</p>
+     */
+    public function includeOpenApiRoutes(string $specPath = '/openapi.json', string $docsPath = '/docs'): self
+    {
+        $this->router->add(new Route(
+            $specPath,
+            ['GET'],
+            fn (): Response => Response::json($this->openApi()),
+            self::class,
+            'openApiJson'
+        ));
+        $this->router->add(new Route(
+            $docsPath,
+            ['GET'],
+            fn (): Response => Response::text($this->swaggerUi($specPath), 200, [
+                'Content-Type' => 'text/html; charset=utf-8',
+            ]),
+            self::class,
+            'swaggerUi'
+        ));
+        return $this;
     }
 }

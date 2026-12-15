@@ -193,16 +193,83 @@ public function users(#[Depends(HbatisSession::class)] HbatisSession $db): array
 
 ## 校验
 
-`Model` 的字段校验带类型转换（数字字符串转数字、`"true"`/`"1"` 转布尔），
-校验失败返回 FastAPI 风格��错误体：
+### 字段级约束（Field）
 
-```json
-{"detail":[{"loc":["body","name"],"msg":"field required","type":"value_error"}]}
+```php
+use Hboot\Attribute\Field;
+
+class Product extends Model
+{
+    #[Field(minLength: 2, maxLength: 20, description: '商品名称')]
+    public string $name;
+
+    #[Field(ge: 0, le: 1000)]
+    public int $qty = 0;
+
+    #[Field(pattern: '/^\d{4}$/')]
+    public ?string $code = null;
+
+    #[Field(minItems: 1, maxItems: 5)]
+    public array $tags = [];
+}
 ```
 
-## OpenAPI
+| 约束 | 适用 | 错误 type |
+| --- | --- | --- |
+| `minLength` / `maxLength` | 字符串 | `string_too_short` / `string_too_long` |
+| `ge` / `gt` / `le` / `lt` | 数字 | `greater_than_equal` / `greater_than` / `less_than_equal` / `less_than` |
+| `pattern` | 字符串（正则） | `string_pattern_mismatch` |
+| `minItems` / `maxItems` | 数组 | `too_short` / `too_long` |
 
-`$app->openApi()` 输出 OpenAPI 3.1 文档，路径、方法、摘要、分组都来自路由属性。
+### 嵌套模型
+
+模型属性可以是另一个模型，会**递归校验**，错误定位到具体层级：
+
+```php
+class Order extends Model
+{
+    public string $id;
+    public Product $product;   // 嵌套校验
+}
+```
+
+校验失败返回 FastAPI 风格的错误体：
+
+```json
+{"detail":[{"loc":["body","product","name"],"msg":"String should have at least 2 characters","type":"string_too_short"}]}
+```
+
+类型本身也带宽松转换（数字字符串转数字、`"true"`/`"1"` 转布尔）。
+
+## OpenAPI 与 Swagger UI
+
+`$app->openApi()` 输出 OpenAPI 3.1 文档：路径、方法、摘要、分组来自路由属性，
+**请求体/响应体的 schema 与字段约束也从模型推导**（文档与实际校验规则一致）。
+
+```php
+$app->includeOpenApiRoutes();   // GET /openapi.json 与 GET /docs
+```
+
+`/docs` 直接出 Swagger UI 页面（静态资源走 CDN，可换成自托管路径）：
+
+```php
+$app->swaggerUi(cdnUrl: '/static/swagger-ui');
+```
+
+生成的 schema 片段：
+
+```json
+{
+  "Product": {
+    "type": "object",
+    "properties": {
+      "name": {"type": "string", "minLength": 2, "maxLength": 20, "description": "商品名称"},
+      "qty":  {"type": "integer", "minimum": 0, "maximum": 1000}
+    },
+    "required": ["name"]
+  }
+}
+```
 
 ## 运行与部署
 
@@ -290,7 +357,7 @@ src/
   Container.php            依赖容器
   Middleware.php           中间件接口
   Middleware/              FunctionMiddleware、CorsMiddleware
-  Attribute/               路由属性、Depends
+  Attribute/               路由属性、Depends、Field（字段约束）
   Exception/               HttpException、ValidationException
   OpenApi/Generator.php    OpenAPI 3.1 生成器
   Server.php               前置控制器：取请求 → 分发 → 写响应

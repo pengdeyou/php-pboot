@@ -66,5 +66,6 @@ final class ItemController
 $app = new Application();
 $app->use(new CorsMiddleware());
 $app->include(ItemController::class);
+$app->includeOpenApiRoutes();   // GET /openapi.json 与 GET /docs
 
 (new Server($app, debug: true))->run();

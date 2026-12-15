@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Hboot;
 
+use Hboot\Attribute\Field;
 use Hboot\Exception\ValidationException;
 
 /**
@@ -19,20 +20,22 @@ use Hboot\Exception\ValidationException;
  *     public ?string $note = null;  // 可空
  * }
  * }</pre>
+ *
+ * <p>字段级约束用 {@see Field} 属性声明；嵌套模型会递归校验。</p>
  */
 abstract class Model implements \JsonSerializable
 {
     /**
      * 字段元数据缓存（按类）。
      *
-     * @var array<class-string, array<int, array{name:string,type:?string,nullable:bool,hasDefault:bool}>>
+     * @var array<class-string, array<int, array{name:string,type:?string,nullable:bool,hasDefault:bool,field:?Field}>>
      */
     private static array $schemaCache = [];
 
     /**
      * 取字段元数据（进程级缓存，避免每次校验都做反射）。
      *
-     * @return array<int, array{name:string,type:?string,nullable:bool,hasDefault:bool}>
+     * @return array<int, array{name:string,type:?string,nullable:bool,hasDefault:bool,field:?Field}>
      */
     private static function schema(): array
     {
@@ -47,46 +50,84 @@ abstract class Model implements \JsonSerializable
                 continue;
             }
             $type = $property->getType();
+            $field = $property->getAttributes(Field::class)[0] ?? null;
             $schema[] = [
                 'name' => $property->getName(),
                 'type' => $type instanceof \ReflectionNamedType ? $type->getName() : null,
                 'nullable' => $type === null || $type->allowsNull(),
                 'hasDefault' => $property->hasDefaultValue(),
+                'field' => $field?->newInstance(),
             ];
         }
 
         return self::$schemaCache[$class] = $schema;
     }
 
-    /** 校验并填充字段；返回校验错误列表（空数组表示通过）。 */
-    public function validate(array $data): array
+    /**
+     * 校验并填充字段；返回校验错误列表（空数组表示通过）。
+     *
+     * <p>错误项结构与 Pydantic 对齐：{@code ['loc' => [...], 'msg' => ..., 'type' => ...]}。</p>
+     *
+     * @param array<string, mixed> $data
+     * @param array<int, string> $loc 字段位置（嵌套时逐级追加）
+     * @return array<int, array{loc: array<int, string>, msg: string, type: string}>
+     */
+    public function validate(array $data, array $loc = []): array
     {
         $errors = [];
 
         foreach (self::schema() as $field) {
             $name = $field['name'];
+            $path = [...$loc, $name];
 
             if (!array_key_exists($name, $data) || $data[$name] === null) {
                 if ($field['nullable'] || $field['hasDefault']) {
                     continue;
                 }
-                $errors[$name] = 'field required';
+                $errors[] = self::error($path, 'field required', 'missing');
+                continue;
+            }
+
+            // 嵌套模型：递归校验
+            $typeName = $field['type'];
+            if ($typeName !== null && is_subclass_of($typeName, Model::class)) {
+                $nested = $data[$name];
+                if (!is_array($nested)) {
+                    $errors[] = self::error($path, 'Input should be a valid object', 'model_type');
+                    continue;
+                }
+                $nestedModel = new $typeName();
+                foreach ($nestedModel->validate($nested, $path) as $nestedError) {
+                    $errors[] = $nestedError;
+                }
+                $this->{$name} = $nestedModel;
                 continue;
             }
 
             try {
-                $coerced = self::coerce($data[$name], $field['type'], $field['nullable']);
+                $coerced = self::coerce($data[$name], $typeName, $field['nullable']);
             } catch (\TypeError $e) {
-                $errors[$name] = $e->getMessage();
+                $errors[] = self::error($path, $e->getMessage(), 'value_error');
                 continue;
             }
+
+            if ($field['field'] !== null) {
+                $constraintError = self::checkConstraints($coerced, $field['field'], $path);
+                if ($constraintError !== null) {
+                    $errors[] = $constraintError;
+                    continue;
+                }
+            }
+
             $this->{$name} = $coerced;
         }
 
         return $errors;
     }
 
-    /** 从数组构造模型；校验不通过抛 {@see ValidationException}。 */
+    /**
+     * 从数组构造模型；校验不通过抛 {@see ValidationException}。
+     */
     public static function fromArray(array $data): static
     {
         $model = new static();
@@ -97,17 +138,211 @@ abstract class Model implements \JsonSerializable
         return $model;
     }
 
+    /**
+     * 构造一条校验错误。
+     *
+     * @param array<int, string> $loc
+     * @return array{loc: array<int, string>, msg: string, type: string}
+     */
+    private static function error(array $loc, string $msg, string $type): array
+    {
+        return ['loc' => $loc, 'msg' => $msg, 'type' => $type];
+    }
+
+    /**
+     * 字段约束检查。
+     *
+     * @param array<int, string> $path
+     * @return array{loc: array<int, string>, msg: string, type: string}|null
+     */
+    private static function checkConstraints(mixed $value, Field $field, array $path): ?array
+    {
+        $error = static fn (string $msg, string $type): array => [
+            'loc' => $path,
+            'msg' => $msg,
+            'type' => $type,
+        ];
+
+        if (is_string($value)) {
+            $length = mb_strlen($value);
+            if ($field->minLength !== null && $length < $field->minLength) {
+                return $error(
+                    sprintf('String should have at least %d characters', $field->minLength),
+                    'string_too_short'
+                );
+            }
+            if ($field->maxLength !== null && $length > $field->maxLength) {
+                return $error(
+                    sprintf('String should have at most %d characters', $field->maxLength),
+                    'string_too_long'
+                );
+            }
+            if ($field->pattern !== null) {
+                $pattern = $field->pattern;
+                if (!str_starts_with($pattern, '/')) {
+                    $pattern = '/' . str_replace('/', '\/', $pattern) . '/';
+                }
+                if (preg_match($pattern, $value) !== 1) {
+                    return $error(
+                        sprintf('String should match pattern %s', $pattern),
+                        'string_pattern_mismatch'
+                    );
+                }
+            }
+        }
+
+        if (is_int($value) || is_float($value)) {
+            if ($field->ge !== null && $value < $field->ge) {
+                return $error(
+                    sprintf('Input should be greater than or equal to %s', $field->ge),
+                    'greater_than_equal'
+                );
+            }
+            if ($field->gt !== null && $value <= $field->gt) {
+                return $error(
+                    sprintf('Input should be greater than %s', $field->gt),
+                    'greater_than'
+                );
+            }
+            if ($field->le !== null && $value > $field->le) {
+                return $error(
+                    sprintf('Input should be less than or equal to %s', $field->le),
+                    'less_than_equal'
+                );
+            }
+            if ($field->lt !== null && $value >= $field->lt) {
+                return $error(
+                    sprintf('Input should be less than %s', $field->lt),
+                    'less_than'
+                );
+            }
+        }
+
+        if (is_array($value)) {
+            $count = count($value);
+            if ($field->minItems !== null && $count < $field->minItems) {
+                return $error(
+                    sprintf('List should have at least %d items', $field->minItems),
+                    'too_short'
+                );
+            }
+            if ($field->maxItems !== null && $count > $field->maxItems) {
+                return $error(
+                    sprintf('List should have at most %d items', $field->maxItems),
+                    'too_long'
+                );
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * JSON Schema（OpenAPI 用）。
+     *
+     * <p>字段类型、可空性、必填性与 {@see Field} 约束都会体现在 schema 里，
+     * 生成的文档与实际校验规则一致。</p>
+     */
+    public static function jsonSchema(): array
+    {
+        $properties = [];
+        $required = [];
+
+        foreach (self::schema() as $field) {
+            $typeName = $field['type'];
+
+            // 嵌套模型：引用它自己的 schema
+            if ($typeName !== null && is_subclass_of($typeName, Model::class)) {
+                $properties[$field['name']] = ['$ref' => '#/components/schemas/' . self::schemaName($typeName)];
+                if (!$field['nullable'] && !$field['hasDefault']) {
+                    $required[] = $field['name'];
+                }
+                continue;
+            }
+
+            $property = ['type' => self::jsonType($typeName)];
+            if ($field['nullable']) {
+                $property['nullable'] = true;
+            }
+
+            $constraint = $field['field'];
+            if ($constraint !== null) {
+                if ($constraint->description !== null) {
+                    $property['description'] = $constraint->description;
+                }
+                if ($constraint->minLength !== null) {
+                    $property['minLength'] = $constraint->minLength;
+                }
+                if ($constraint->maxLength !== null) {
+                    $property['maxLength'] = $constraint->maxLength;
+                }
+                if ($constraint->ge !== null) {
+                    $property['minimum'] = $constraint->ge;
+                }
+                if ($constraint->le !== null) {
+                    $property['maximum'] = $constraint->le;
+                }
+                if ($constraint->gt !== null) {
+                    $property['exclusiveMinimum'] = $constraint->gt;
+                }
+                if ($constraint->lt !== null) {
+                    $property['exclusiveMaximum'] = $constraint->lt;
+                }
+                if ($constraint->pattern !== null) {
+                    $property['pattern'] = $constraint->pattern;
+                }
+                if ($constraint->minItems !== null) {
+                    $property['minItems'] = $constraint->minItems;
+                }
+                if ($constraint->maxItems !== null) {
+                    $property['maxItems'] = $constraint->maxItems;
+                }
+            }
+
+            $properties[$field['name']] = $property;
+            if (!$field['nullable'] && !$field['hasDefault']) {
+                $required[] = $field['name'];
+            }
+        }
+
+        return [
+            'type' => 'object',
+            'properties' => $properties,
+            'required' => $required,
+        ];
+    }
+
+    /**
+     * schema 名（短类名）。
+     *
+     * @param class-string|null $class 目标类（默认当前类）
+     */
+    public static function schemaName(?string $class = null): string
+    {
+        $parts = explode('\\', $class ?? static::class);
+        return (string) end($parts);
+    }
+
+    /** PHP 类型 → JSON Schema 类型。 */
+    private static function jsonType(?string $typeName): string
+    {
+        return match ($typeName) {
+            'int' => 'integer',
+            'float' => 'float',
+            'bool' => 'boolean',
+            'string' => 'string',
+            'array', 'iterable' => 'array',
+            default => 'string',
+        };
+    }
+
     /** 转为数组（只含已声明的字段）。 */
     public function toArray(): array
     {
         $out = [];
-        $reflection = new \ReflectionClass($this);
-        foreach ($reflection->getProperties(\ReflectionProperty::IS_PUBLIC) as $property) {
-            if ($property->isStatic()) {
-                continue;
-            }
-            $value = $property->isInitialized($this) ? $property->getValue($this) : null;
-            $out[$property->getName()] = $value instanceof \JsonSerializable ? $value->jsonSerialize() : $value;
+        foreach (self::schema() as $field) {
+            $value = $this->{$field['name']} ?? null;
+            $out[$field['name']] = $value instanceof \JsonSerializable ? $value->jsonSerialize() : $value;
         }
         return $out;
     }
