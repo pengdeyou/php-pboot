@@ -17,6 +17,9 @@ final class Router
     /** @var array<int, Route> 已登记路由 */
     private array $routes = [];
 
+    /** @var array<string, string> 模板 → 编译好的正则（进程级缓存） */
+    private static array $patterns = [];
+
     /** 登记路由。 */
     public function add(Route $route): self
     {
@@ -59,13 +62,13 @@ final class Router
     }
 
     /**
-     * 路径模板匹配；命中返回路径参数。
+     * 编译路径模板成正则。
      *
-     * @return array<string, string>|null
+     * <p>先按占位符切分，再逐段转义：直接 preg_quote 整条模板会把 {id} 变成 \{id\}，
+     * 占位符就认不出了。</p>
      */
-    public static function matchPath(string $template, string $path): ?array
+    private static function compilePattern(string $template): string
     {
-        // 先按占位符切分，再逐段转义：直接 preg_quote 整条模板会把 {id} 变成 \{id\}，占位符就认不出了
         $parts = preg_split(
             '/(\{[A-Za-z_][A-Za-z0-9_]*\})/',
             $template,
@@ -81,6 +84,17 @@ final class Router
             }
             $pattern .= preg_quote($part, '#');
         }
+        return $pattern;
+    }
+
+    /**
+     * 路径模板匹配；命中返回路径参数。
+     *
+     * @return array<string, string>|null
+     */
+    public static function matchPath(string $template, string $path): ?array
+    {
+        $pattern = self::$patterns[$template] ??= self::compilePattern($template);
 
         if (preg_match('#^' . $pattern . '$#', $path, $matches) !== 1) {
             return null;

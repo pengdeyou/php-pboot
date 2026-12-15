@@ -17,6 +17,7 @@ final class Route
      * @param class-string $controller 控制器类名
      * @param string[] $tags 分组标签
      * @param array<string, mixed> $extra 额外的 OpenAPI 扩展信息
+     * @param array<int, array<string, mixed>> $params 预编译的参数元数据（避免每请求反射）
      */
     public function __construct(
         public readonly string $path,
@@ -27,6 +28,7 @@ final class Route
         public readonly string $summary = '',
         public readonly array $tags = [],
         public readonly array $extra = [],
+        public readonly array $params = [],
     ) {
     }
 }

@@ -36,6 +36,9 @@ final class Application
     /** 调试模式：未捕获异常返回细节而非通用 500。 */
     private bool $debug = false;
 
+    /** 编译好的中间件链（注册中间件时失效重建）。 */
+    private ?\Closure $chain = null;
+
     public function __construct(?Container $container = null)
     {
         $this->router = new Router();
@@ -84,6 +87,7 @@ final class Application
             $middleware = new FunctionMiddleware($middleware);
         }
         $this->middlewares[] = $middleware;
+        $this->chain = null; // 中间件变了，链要重建
         return $this;
     }
 
@@ -144,6 +148,7 @@ final class Application
                     $routeAttribute->summary,
                     $routeAttribute->tags,
                     $routeAttribute->extra,
+                    self::describeParameters($method),
                 ));
             }
         }
@@ -206,16 +211,23 @@ final class Application
      */
     public function handle(Request $request): Response
     {
-        $core = fn (Request $req): Response => $this->dispatch($req);
+        $chain = $this->chain ??= $this->buildChain();
+        return $chain($request);
+    }
 
-        // 最后注册的中间件在最外层：按注册顺序逐层包裹
-        $chain = $core;
+    /**
+     * 构建中间件链。
+     *
+     * <p>最后注册的中间件在最外层：按注册顺序逐层包裹。</p>
+     */
+    private function buildChain(): \Closure
+    {
+        $chain = fn (Request $req): Response => $this->dispatch($req);
         foreach ($this->middlewares as $middleware) {
             $next = $chain;
             $chain = fn (Request $req): Response => $middleware->handle($req, $next);
         }
-
-        return $chain($request);
+        return $chain;
     }
 
     /**
@@ -305,6 +317,49 @@ final class Application
     }
 
     /**
+     * 预编译控制器方法的参数元数据。
+     *
+     * <p>路由登记时算一次，请求期直接用数组，省掉每请求的反射开销。</p>
+     *
+     * @return array<int, array<string, mixed>>
+     */
+    private static function describeParameters(\ReflectionMethod $method): array
+    {
+        $descriptors = [];
+
+        foreach ($method->getParameters() as $parameter) {
+            $type = $parameter->getType();
+            $typeName = $type instanceof \ReflectionNamedType ? $type->getName() : null;
+            $depends = $parameter->getAttributes(Depends::class)[0] ?? null;
+
+            $kind = 'query';
+            $dependsClass = null;
+            if ($depends !== null) {
+                /** @var Depends $depends */
+                $dependsInstance = $depends->newInstance();
+                $kind = 'depends';
+                $dependsClass = $dependsInstance->target ?? $typeName;
+            } elseif ($typeName === Request::class) {
+                $kind = 'request';
+            } elseif ($typeName !== null && is_subclass_of($typeName, Model::class)) {
+                $kind = 'model';
+            }
+
+            $descriptors[] = [
+                'name' => $parameter->getName(),
+                'type' => $typeName,
+                'kind' => $kind,
+                'depends' => $dependsClass,
+                'nullable' => $type === null || $type->allowsNull(),
+                'hasDefault' => $parameter->isDefaultValueAvailable(),
+                'default' => $parameter->isDefaultValueAvailable() ? $parameter->getDefaultValue() : null,
+            ];
+        }
+
+        return $descriptors;
+    }
+
+    /**
      * 解析控制器方法的参数。
      *
      * <p>规则（与 FastAPI 对齐）：</p>
@@ -321,64 +376,53 @@ final class Application
      */
     private function resolveArguments(Route $route, Request $request, array $pathParams): array
     {
-        $reflection = new \ReflectionMethod($route->controller, $route->action);
         $args = [];
 
-        foreach ($reflection->getParameters() as $parameter) {
-            $type = $parameter->getType();
-            $typeName = $type instanceof \ReflectionNamedType ? $type->getName() : null;
-            $paramName = $parameter->getName();
+        // 参数元数据在路由登记时已预编译，这里不做任何反射
+        foreach ($route->params as $param) {
+            $paramName = $param['name'];
+            $typeName = $param['type'];
 
-            // 1) 依赖注入
-            $depends = $parameter->getAttributes(Depends::class)[0] ?? null;
-            if ($depends !== null) {
-                /** @var Depends $depends */
-                $dependsInstance = $depends->newInstance();
-                $target = $dependsInstance->target ?? $typeName;
-                if ($target === null) {
-                    throw new \RuntimeException("参数 \${$paramName} 缺少依赖类型");
-                }
-                $args[] = $this->container->get($target);
-                continue;
-            }
+            switch ($param['kind']) {
+                case 'depends':
+                    $target = $param['depends'];
+                    if ($target === null) {
+                        throw new \RuntimeException("参数 \${$paramName} 缺少依赖类型");
+                    }
+                    $args[] = $this->container->get($target);
+                    continue 2;
 
-            // 2) 请求对象
-            if ($typeName === Request::class) {
-                $args[] = $request;
-                continue;
-            }
+                case 'request':
+                    $args[] = $request;
+                    continue 2;
 
-            // 3) 路径参数
-            if (array_key_exists($paramName, $pathParams)) {
-                $args[] = $this->cast($pathParams[$paramName], $typeName);
-                continue;
-            }
+                case 'model':
+                    /** @var class-string<Model> $typeName */
+                    $args[] = $typeName::fromArray($request->body);
+                    continue 2;
 
-            // 4) 请求体模型
-            if ($typeName !== null && is_subclass_of($typeName, Model::class)) {
-                $args[] = $typeName::fromArray($request->body);
-                continue;
-            }
+                default:
+                    // 路径参数优先，其次查询参数
+                    if (array_key_exists($paramName, $pathParams)) {
+                        $args[] = $this->cast($pathParams[$paramName], $typeName);
+                        continue 2;
+                    }
 
-            // 5) 查询参数
-            if ($typeName === null || $type->allowsNull()) {
-                $args[] = $request->queryParam($paramName);
-                continue;
+                    $raw = $request->queryParams[$paramName] ?? null;
+                    if ($raw === null) {
+                        if ($param['hasDefault']) {
+                            $args[] = $param['default'];
+                            continue 2;
+                        }
+                        if ($param['nullable']) {
+                            $args[] = null;
+                            continue 2;
+                        }
+                        throw new ValidationException([$paramName => 'field required']);
+                    }
+                    $args[] = $this->cast($raw, $typeName);
+                    continue 2;
             }
-
-            $raw = $request->queryParam($paramName);
-            if ($raw === null) {
-                if ($parameter->isDefaultValueAvailable()) {
-                    $args[] = $parameter->getDefaultValue();
-                    continue;
-                }
-                if ($type->allowsNull()) {
-                    $args[] = null;
-                    continue;
-                }
-                throw new ValidationException([$paramName => 'field required']);
-            }
-            $args[] = $this->cast($raw, $typeName);
         }
 
         return $args;

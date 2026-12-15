@@ -22,38 +22,65 @@ use Hboot\Exception\ValidationException;
  */
 abstract class Model implements \JsonSerializable
 {
+    /**
+     * 字段元数据缓存（按类）。
+     *
+     * @var array<class-string, array<int, array{name:string,type:?string,nullable:bool,hasDefault:bool}>>
+     */
+    private static array $schemaCache = [];
+
+    /**
+     * 取字段元数据（进程级缓存，避免每次校验都做反射）。
+     *
+     * @return array<int, array{name:string,type:?string,nullable:bool,hasDefault:bool}>
+     */
+    private static function schema(): array
+    {
+        $class = static::class;
+        if (isset(self::$schemaCache[$class])) {
+            return self::$schemaCache[$class];
+        }
+
+        $schema = [];
+        foreach ((new \ReflectionClass($class))->getProperties(\ReflectionProperty::IS_PUBLIC) as $property) {
+            if ($property->isStatic()) {
+                continue;
+            }
+            $type = $property->getType();
+            $schema[] = [
+                'name' => $property->getName(),
+                'type' => $type instanceof \ReflectionNamedType ? $type->getName() : null,
+                'nullable' => $type === null || $type->allowsNull(),
+                'hasDefault' => $property->hasDefaultValue(),
+            ];
+        }
+
+        return self::$schemaCache[$class] = $schema;
+    }
+
     /** 校验并填充字段；返回校验错误列表（空数组表示通过）。 */
     public function validate(array $data): array
     {
         $errors = [];
-        $reflection = new \ReflectionClass(static::class);
 
-        foreach ($reflection->getProperties(\ReflectionProperty::IS_PUBLIC) as $property) {
-            if ($property->isStatic()) {
-                continue;
-            }
-            $name = $property->getName();
-            $type = $property->getType();
-            $typeName = $type instanceof \ReflectionNamedType ? $type->getName() : null;
-            $nullable = $type === null || $type->allowsNull();
-            $hasDefault = $property->hasDefaultValue();
+        foreach (self::schema() as $field) {
+            $name = $field['name'];
 
             if (!array_key_exists($name, $data) || $data[$name] === null) {
-                if ($nullable || $hasDefault) {
+                if ($field['nullable'] || $field['hasDefault']) {
                     continue;
                 }
                 $errors[$name] = 'field required';
                 continue;
             }
 
-            $value = $data[$name];
             try {
-                $coerced = self::coerce($value, $typeName, $nullable);
+                $coerced = self::coerce($data[$name], $field['type'], $field['nullable']);
             } catch (\TypeError $e) {
                 $errors[$name] = $e->getMessage();
                 continue;
             }
-            $property->setValue($this, $coerced);
+            $this->{$name} = $coerced;
         }
 
         return $errors;

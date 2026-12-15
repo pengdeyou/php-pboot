@@ -183,6 +183,34 @@ $app->container()->set(Logger::class, new Logger());      // 进程级共享
 $app->debug(true);   // 未捕获异常带上类型与位置；生产环境保持关闭
 ```
 
+## 性能
+
+设计原则：**启动期做完所有准备工作，请求期零反射、零重复编译**。
+
+| 优化点 | 做法 |
+| --- | --- |
+| 参数元数据 | 路由登记时预编译成数组（类型、来源、默认值），请求期不再反射方法签名 |
+| 路由正则 | 路径模板编译一次后进程级缓存 |
+| 模型字段 | 字段类型/可空性/默认值按类缓存 |
+| 反射类 | `ReflectionClass` 进程级缓存 |
+| 中间件链 | 只构建一次；注册新中间件才重建 |
+
+基准（PHP 8.3，30,000 次迭代）：
+
+```
+  直接调用控制器（上限基线）      3,031,170 req/s    0.33 µs/次
+  完整分发（路由+参数解析）          63,946 req/s   15.64 µs/次
+  完整分发 + 模型校验               38,309 req/s   26.10 µs/次
+  完整分发 + 2 个中间件              44,131 req/s   22.66 µs/次
+```
+
+> 优化前后对比：完整分发从 **27,556 req/s** 提升到 **63,946 req/s**（约 2.3 倍），
+> 收益全部来自「把反射和编译从请求期挪到启动期」。
+
+```bash
+php benchmarks/bench.php 30000
+```
+
 ## 目录结构
 
 ```
@@ -203,6 +231,7 @@ src/
   Server/                  运行器抽象 + PHP 内置服务器 / Swoole / Workerman
 public/index.php           标准前置控制器
 examples/demo.php          中间件 + 异常处理 + JSON 解析演示
+benchmarks/bench.php       性能基准
 ```
 
 ## 开发
@@ -210,7 +239,9 @@ examples/demo.php          中间件 + 异常处理 + JSON 解析演示
 ```bash
 composer install
 composer test
-php examples/demo.php   # 中间件 / 异常处理 / JSON 解析演示
+php examples/demo.php        # 中间件 / 异常处理 / JSON 解析演示
+php benchmarks/bench.php     # 性能基准
+php -S 127.0.0.1:8080 -t public public/index.php   # 起服务
 ```
 
 ## 许可

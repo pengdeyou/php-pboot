@@ -18,6 +18,9 @@ final class Container
     /** @var array<string, object> 请求级实例（每请求结束后清理） */
     private array $scoped = [];
 
+    /** @var array<class-string, \ReflectionClass> 反射类缓存（进程级） */
+    private static array $reflections = [];
+
     /**
      * @param array<string, object> $instances 单例实例
      */
@@ -76,7 +79,7 @@ final class Container
             throw new \RuntimeException("无法解析依赖：类 {$class} 不存在");
         }
 
-        $reflection = new \ReflectionClass($class);
+        $reflection = self::$reflections[$class] ??= new \ReflectionClass($class);
         $constructor = $reflection->getConstructor();
         if ($constructor === null) {
             $instance = $reflection->newInstance();
