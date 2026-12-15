@@ -5,20 +5,20 @@ declare(strict_types=1);
 namespace Pboot\Integration;
 
 /**
- * hbatis 会话提供者。
+ * pbatis 会话提供者。
  *
- * <p>把 <a href="https://packagist.org/packages/hbatis/hbatis">hbatis ORM</a> 的
+ * <p>把 <a href="https://packagist.org/packages/pbatis/pbatis">pbatis ORM</a> 的
  * {@code Session} 接进 pboot：<b>每个请求一个会话</b>，配合
  * {@see TransactionMiddleware} 自动提交 / 回滚。</p>
  *
  * <pre>{@code
- * // 1) 装上 hbatis
- * // composer require hbatis/hbatis
+ * // 1) 装上 pbatis
+ * // composer require pbatis/pbatis
  *
  * // 2) 注册为「请求级」依赖（每请求一个 Session）
  * $app->container()->setScoped(
  *     PbatisSession::class,
- *     PbatisSession::fromEngine($hbatisEngine)
+ *     PbatisSession::fromEngine($pbatisEngine)
  * );
  *
  * // 3) 事务中间件
@@ -31,7 +31,7 @@ namespace Pboot\Integration;
  * }
  * }</pre>
  *
- * <p>pboot 本身不依赖 hbatis（弱类型引用 + 运行时检查），没装 hbatis 时
+ * <p>pboot 本身不依赖 pbatis（弱类型引用 + 运行时检查），没装 pbatis 时
  * 只有在真正调用时才会报错。</p>
  */
 final class PbatisSession
@@ -42,7 +42,7 @@ final class PbatisSession
     private ?object $session = null;
 
     /**
-     * @param callable(): object $factory 创建 hbatis Session 的工厂
+     * @param callable(): object $factory 创建 pbatis Session 的工厂
      */
     public function __construct(callable $factory)
     {
@@ -50,21 +50,21 @@ final class PbatisSession
     }
 
     /**
-     * 用 hbatis 的 Engine 构造。
+     * 用 pbatis 的 Engine 构造。
      *
-     * @param object $engine hbatis 的 {@code Hbatis\Engine}
-     * @throws \RuntimeException 没装 hbatis 时
+     * @param object $engine pbatis 的 {@code Pbatis\Engine}
+     * @throws \RuntimeException 没装 pbatis 时
      */
     public static function fromEngine(object $engine): self
     {
-        if (!class_exists('Hbatis\\Orm\\SessionFactory')) {
+        if (!class_exists('Pbatis\\Orm\\SessionFactory')) {
             throw new \RuntimeException(
-                'PbatisSession 需要 hbatis/hbatis（composer require hbatis/hbatis）'
+                'PbatisSession 需要 pbatis/pbatis（composer require pbatis/pbatis）'
             );
         }
         return new self(static function () use ($engine): object {
             /** @var callable $factory */
-            $factory = ['Hbatis\\Orm\\SessionFactory', 'of'];
+            $factory = ['Pbatis\\Orm\\SessionFactory', 'of'];
             $sessionFactory = $factory($engine);
             return $sessionFactory->open_session();
         });

@@ -81,7 +81,7 @@ final class Application
     /**
      * 注册中间件。
      *
-     * <p>调用闭包会被适配成 {@see \Hbatis\Middleware\FunctionMiddleware}。</p>
+     * <p>调用闭包会被适配成 {@see \Pbatis\Middleware\FunctionMiddleware}。</p>
      *
      * <p><b>顺序</b>：与 FastAPI / Starlette 一致 —— <b>最后注册的中间件在最外层、先执行</b>。
      * 注册 m1、m2、m3 时，请求依次经过 m3 → m2 → m1 → 路由，响应再原路返回 m1 → m2 → m3。</p>

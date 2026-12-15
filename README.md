@@ -257,12 +257,12 @@ public function me(Request $request): array {
 内置 `Pboot\Middleware\RequestIdMiddleware`：分配（或沿用上游的）追踪 ID，
 写进上下文并回写到响应头。
 
-## 数据库集成（hbatis）
+## 数据库集成（pbatis）
 
 pboot 本身不依赖任何 ORM，数据库能力通过可选集成提供：
 
 ```bash
-composer require hbatis/hbatis
+composer require pbatis/pbatis
 ```
 
 ```php
@@ -272,7 +272,7 @@ use Pboot\Integration\TransactionMiddleware;
 // 1) 每请求一个 Session（请求级依赖）
 $app->container()->setScoped(
     PbatisSession::class,
-    PbatisSession::fromEngine($hbatisEngine)
+    PbatisSession::fromEngine($pbatisEngine)
 );
 
 // 2) 事务中间件：正常提交，异常或 5xx 回滚
@@ -290,11 +290,11 @@ public function user(int $id, #[Depends(PbatisSession::class)] PbatisSession $db
 }
 ```
 
-> hbatis 的实体实现了 `JsonSerializable`（`Model::toArray()`），
+> pbatis 的实体实现了 `JsonSerializable`（`Model::toArray()`），
 > 所以也可以直接把实体当响应体返回：
 > `return $db->session()->get(User::class, $id);`
 
-> 没装 hbatis 时，只有在真正调用 `PbatisSession::fromEngine()` 时才会报错，
+> 没装 pbatis 时，只有在真正调用 `PbatisSession::fromEngine()` 时才会报错，
 > 不会影响框架其它部分。
 
 ## 参数解析规则

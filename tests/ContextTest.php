@@ -14,7 +14,7 @@ use Pboot\Request;
 use Pboot\Response;
 use PHPUnit\Framework\TestCase;
 
-/** 假的上帝对象，模拟 hbatis 的 Session。 */
+/** 假的上帝对象，模拟 pbatis 的 Session。 */
 class FakeSession
 {
     public array $calls = [];
@@ -151,7 +151,7 @@ class ContextTest extends TestCase
         $this->assertSame('trace-123', $response->headers['X-Request-Id']);
     }
 
-    // ---------- hbatis 集成 ----------
+    // ---------- pbatis 集成 ----------
 
     public function testTransactionMiddlewareResolvesSessionPerRequest(): void
     {
@@ -234,13 +234,13 @@ class ContextTest extends TestCase
         $this->assertSame(1, $created);
     }
 
-    public function testHbatisProviderReportsMissingPackage(): void
+    public function testPbatisProviderReportsMissingPackage(): void
     {
-        if (class_exists('Hbatis\\Orm\\SessionFactory')) {
-            $this->markTestSkipped('本机已安装 hbatis');
+        if (class_exists('Pbatis\\Orm\\SessionFactory')) {
+            $this->markTestSkipped('本机已安装 pbatis');
         }
         $this->expectException(\RuntimeException::class);
-        $this->expectExceptionMessageMatches('/hbatis/');
+        $this->expectExceptionMessageMatches('/pbatis/');
         PbatisSession::fromEngine(new \stdClass());
     }
 }
