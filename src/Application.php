@@ -9,6 +9,9 @@ use Pboot\Attribute\Route as RouteAttribute;
 use Pboot\Exception\HttpException;
 use Pboot\Exception\ValidationException;
 use Pboot\Middleware\FunctionMiddleware;
+use Pboot\Request;
+use Pboot\Response;
+use Pboot\Route;
 
 /**
  * 应用。
@@ -26,6 +29,12 @@ final class Application
 {
     private Router $router;
     private Container $container;
+
+    /** @var bool 是否处于排水期（收到停机信号后、真正停机前） */
+    private bool $draining = false;
+
+    /** @var float 排水期秒数 */
+    private float $drainSeconds = 3.0;
 
     /** @var Middleware[] 中间件链 */
     private array $middlewares = [];
@@ -231,6 +240,69 @@ final class Application
     }
 
     /** 是否调试模式。 */
+    /**
+     * 进入排水期（行为规范 W16）。
+     *
+     * <p>收到停机信号后**先**进入排水：{@see /ready} 返回 503，
+     * 让负载均衡把流量摘走，**再**真正停机。
+     * 直接断连接会让在途请求被硬切 ✗ —— 排水期就是给它们留的窗口 ✓。</p>
+     *
+     * @param float $seconds 排水秒数（默认 3 秒 ✓）
+     */
+    public function drain(float $seconds = 3.0): void
+    {
+        $this->draining = true;
+        $this->drainSeconds = $seconds;
+    }
+
+    /** 是否处于排水期。 */
+    public function isDraining(): bool
+    {
+        return $this->draining;
+    }
+
+    /** 排水期秒数。 */
+    public function drainSeconds(): float
+    {
+        return $this->drainSeconds;
+    }
+
+    /**
+     * 注册内置的健康 / 就绪路由（行为规范 W16）。
+     *
+     * <p>{@see /health} 是**存活**探针（进程还在吗 ✓）；
+     * {@see /ready} 是**就绪**探针（能接流量吗 ✓）——
+     * 排水期它返回 503 ✓ 让负载均衡先摘流量 ✓。</p>
+     */
+    public function registerHealthRoutes(string $prefix = ''): self
+    {
+        $health = $prefix . '/health';
+        $ready = $prefix . '/ready';
+
+        $this->router->add(new Route(
+            $health,
+            ['GET'],
+            static fn (): Response => Response::json(['status' => 'ok']),
+            self::class,
+            'health'
+        ));
+
+        $this->router->add(new Route(
+            $ready,
+            ['GET'],
+            function (): Response {
+                if ($this->draining) {
+                    return Response::json(['status' => 'draining'], 503);
+                }
+                return Response::json(['status' => 'ready']);
+            },
+            self::class,
+            'ready'
+        ));
+
+        return $this;
+    }
+
     public function isDebug(): bool
     {
         return $this->debug;
