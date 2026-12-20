@@ -21,6 +21,7 @@ final class Request
      * @param array<string, string> $headers 请求头
      * @param array<string, string> $cookies Cookie
      * @param string $rawBody 原始请求体
+     * @param bool $isJson 请求体是不是 JSON（行为规范 W10 ✓ —— form 与 json 语义不同 ✓）
      */
     public function __construct(
         public readonly string $method,
@@ -32,6 +33,8 @@ final class Request
         public readonly array $cookies = [],
         public readonly string $rawBody = '',
         public readonly Context $context = new Context(),
+        public readonly bool $isJson = false,
+        public readonly ?\Closure $disconnectDetector = null,
     ) {
     }
 
@@ -51,9 +54,9 @@ final class Request
 
         $headers = self::headersFromServer($server);
         $raw = (string) (file_get_contents('php://input') ?: '');
-        [$body, $raw] = self::parseBody($raw, $headers['Content-Type'] ?? '', $_POST);
+        [$body, $raw, $isJson] = self::parseBody($raw, $headers['Content-Type'] ?? '', $_POST);
 
-        return new self($method, $path, [], $_GET, $body, $headers, $_COOKIE, $raw);
+        return new self($method, $path, [], $_GET, $body, $headers, $_COOKIE, $raw, context: new Context(), isJson: $isJson);
     }
 
     /**
@@ -71,10 +74,18 @@ final class Request
         array $cookies = [],
         string $rawBody = '',
     ): self {
-        $headers = self::headersFromServer($server);
-        [$body, $raw] = self::parseBody($rawBody, $headers['Content-Type'] ?? '', $_POST);
+        // 路径里带了查询串就拆出来（直接传完整 URL 的常见用法 ✓）
+        // —— 否则路由匹配会拿 "/search?q=abc" 去比 ✗ 必然 404 ✓
+        if (str_contains($path, '?')) {
+            [$path, $queryString] = explode('?', $path, 2);
+            parse_str($queryString, $parsed);
+            $query = $parsed + $query;
+        }
 
-        return new self(strtoupper($method), $path, [], $query, $body, $headers, $cookies, $raw);
+        $headers = self::headersFromServer($server);
+        [$body, $raw, $isJson] = self::parseBody($rawBody, $headers['Content-Type'] ?? '', $_POST);
+
+        return new self(strtoupper($method), $path, [], $query, $body, $headers, $cookies, $raw, context: new Context(), isJson: $isJson);
     }
 
     /**
@@ -103,10 +114,12 @@ final class Request
 
         $rawBody = (string) ($raw->body ?? '');
         $body = (array) ($raw->post ?? []);
+        $isJson = false;
         if ($rawBody !== '' && ($headers['Content-Type'] ?? '') !== '') {
             $decoded = json_decode($rawBody, true);
             if (is_array($decoded)) {
                 $body = $decoded;
+                $isJson = true;
             }
         }
 
@@ -143,11 +156,15 @@ final class Request
 
         $rawBody = '';
         $body = (array) ($raw->post ?? []);
+        $isJson = false;
         if (method_exists($raw, 'getBody')) {
             $rawBody = (string) $raw->getBody();
             if ($rawBody !== '') {
                 $decoded = json_decode($rawBody, true);
-                $body = is_array($decoded) ? $decoded : $body;
+                if (is_array($decoded)) {
+                    $body = $decoded;
+                    $isJson = true;
+                }
             }
         }
 
@@ -156,7 +173,7 @@ final class Request
             $cookies[(string) $key] = (string) $value;
         }
 
-        return new self($method, $path, [], $query, $body, $headers, $cookies, $rawBody);
+        return new self($method, $path, [], $query, $body, $headers, $cookies, $rawBody, context: new Context(), isJson: $isJson);
     }
 
     /**
@@ -188,13 +205,14 @@ final class Request
      * 解析请求体。
      *
      * @param array<string, mixed> $post 表单数据
-     * @return array{0: array<string, mixed>, 1: string} 解码后的请求体与原始报文
+     * @return array{0: array<string, mixed>, 1: string, 2: bool} 解码后的请求体 / 原始报文 / 是不是 JSON ✓
      * @throws HttpException JSON 非法（400）
      */
     private static function parseBody(string $raw, string $contentType, array $post): array
     {
         if ($raw === '') {
-            return [$post, ''];
+            // 空体：表单请求按 $_POST 走 ✓ 其余按 JSON 体但为空 ✓
+            return [$post, '', false];
         }
 
         $type = strtolower(trim(explode(';', $contentType)[0]));
@@ -207,13 +225,13 @@ final class Request
             if (!is_array($decoded)) {
                 throw new HttpException(400, 'JSON 请求体必须是对象或数组');
             }
-            return [$decoded, $raw];
+            return [$decoded, $raw, true];
         }
 
-        // 非 JSON：按表单处理
+        // 非 JSON：按表单处理（行为规范 W10 ✓ —— 表单与 json 分开标记 ✓）
         $parsed = [];
         parse_str($raw, $parsed);
-        return [$parsed !== [] ? $parsed : $post, $raw];
+        return [$parsed !== [] ? $parsed : $post, $raw, false];
     }
 
     /** 请求上下文（每请求一个）。 */
@@ -238,6 +256,46 @@ final class Request
     public function bodyParam(string $name, mixed $default = null): mixed
     {
         return $this->body[$name] ?? $default;
+    }
+
+    /**
+     * 表单字段（行为规范 W10 ✓）。
+     *
+     * <p>表单来源的空值**不覆盖**已有值 ✓ —— 这一点由绑定层处理 ✓
+     * （剔除空字段后交给模型，模型走默认值分支 ✓）。</p>
+     */
+    public function formParam(string $name, mixed $default = null): mixed
+    {
+        return $this->body[$name] ?? $default;
+    }
+
+    /** JSON 字段（行为规范 W10 ✓）。 */
+    public function jsonParam(string $name, mixed $default = null): mixed
+    {
+        return $this->body[$name] ?? $default;
+    }
+
+    /** 请求体是不是 JSON（行为规范 W10 ✓）。 */
+    public function isJson(): bool
+    {
+        return $this->isJson;
+    }
+
+    /**
+     * 客户端是否已断开（行为规范 W23 ✓）。
+     *
+     * <p>默认用 {@code connection_aborted()} ✓（PHP-FPM / CLI ✓）；
+     * 常驻进程（Swoole / Workerman）注入自己的检测器 ✓。</p>
+     */
+    public function isDisconnected(): bool
+    {
+        if ($this->disconnectDetector !== null) {
+            return (bool) ($this->disconnectDetector)($this);
+        }
+        if (function_exists('connection_aborted')) {
+            return (bool) connection_aborted();
+        }
+        return false;
     }
 
     /** 请求头（大小写不敏感）。 */

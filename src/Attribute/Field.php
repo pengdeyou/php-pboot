@@ -34,6 +34,8 @@ final class Field
      * @param int|float|null $gt 大于
      * @param int|float|null $lt 小于
      * @param string|null $pattern 正则（自动加分隔符）
+     * @param array<int, mixed>|null $oneof 枚举值（取值必须在其中 ✓ 行为规范 W11 ✓）
+     * @param bool|null $email 是否邮箱（行为规范 W11 ✓）
      * @param int|null $minItems 数组最少元素数
      * @param int|null $maxItems 数组最多元素数
      * @param string|null $description 字段说明（进 OpenAPI）
@@ -47,6 +49,8 @@ final class Field
         public readonly int|float|null $gt = null,
         public readonly int|float|null $lt = null,
         public readonly ?string $pattern = null,
+        public readonly ?array $oneof = null,
+        public readonly ?bool $email = null,
         public readonly ?int $minItems = null,
         public readonly ?int $maxItems = null,
         public readonly ?string $description = null,
@@ -64,6 +68,8 @@ final class Field
             || $this->gt !== null
             || $this->lt !== null
             || $this->pattern !== null
+            || $this->oneof !== null
+            || $this->email !== null
             || $this->minItems !== null
             || $this->maxItems !== null;
     }

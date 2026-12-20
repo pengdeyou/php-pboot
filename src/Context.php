@@ -28,6 +28,9 @@ final class Context
     /** @var array<string, mixed> */
     private array $items = [];
 
+    /** @var bool 是否已被取消（客户端断开 ✓ 行为规范 W23 ✓） */
+    private bool $cancelled = false;
+
     /**
      * 写入。
      */
@@ -69,5 +72,35 @@ final class Context
     {
         $this->items = [];
         return $this;
+    }
+
+    /**
+     * 标记取消（行为规范 W23 ✓ —— 客户端断开 ✓）。
+     *
+     * <p>取消后**下游调用应当跟着中止** ✓ —— 而不是继续跑到底 ✓
+     * （数据库查询 / HTTP 调用白跑一遍 ✗ 资源就浪费了 ✗）。</p>
+     */
+    public function cancel(): self
+    {
+        $this->cancelled = true;
+        return $this;
+    }
+
+    /** 是否已取消（行为规范 W23 ✓）。 */
+    public function isCancelled(): bool
+    {
+        return $this->cancelled;
+    }
+
+    /**
+     * 已取消就抛异常（下游组件开工前先问一句 ✓）。
+     *
+     * @throws \Pboot\Exception\RequestCancelledException 上下文已取消 ✓
+     */
+    public function throwIfCancelled(): void
+    {
+        if ($this->cancelled) {
+            throw new \Pboot\Exception\RequestCancelledException();
+        }
     }
 }

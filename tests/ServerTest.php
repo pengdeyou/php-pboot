@@ -112,7 +112,9 @@ class ServerTest extends TestCase
 
         $response = $server->handle(new Request('GET', '/explode'));
         $this->assertSame(500, $response->status);
-        $this->assertStringContainsString('Internal Server Error', $response->body());
+        // 行为规范 W09 ✓：统一外壳 ✓（4 位码 ✓ 前 3 位是 HTTP 状态 ✓）
+        $this->assertStringContainsString('"code":5000', $response->body());
+        $this->assertStringContainsString('内部错误', $response->body());
     }
 
     public function testServerDebugModeIncludesExceptionDetail(): void

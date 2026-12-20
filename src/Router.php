@@ -95,11 +95,17 @@ final class Router
      *
      * <p>先按占位符切分，再逐段转义：直接 preg_quote 整条模板会把 {id} 变成 \{id\}，
      * 占位符就认不出了。</p>
+     *
+     * <p>支持两种占位符（行为规范 W02 ✓）：</p>
+     * <ul>
+     *   <li>{@code {name}} —— 取**一段** ✓；</li>
+     *   <li>{@code {name:path}} —— 取**剩余全部段** ✓（只能放在末尾 ✓）。</li>
+     * </ul>
      */
     private static function compilePattern(string $template): string
     {
         $parts = preg_split(
-            '/(\{[A-Za-z_][A-Za-z0-9_]*\})/',
+            '/(\{[A-Za-z_][A-Za-z0-9_]*(?::[A-Za-z_][A-Za-z0-9_]*)?\})/',
             $template,
             -1,
             PREG_SPLIT_DELIM_CAPTURE
@@ -107,8 +113,17 @@ final class Router
 
         $pattern = '';
         foreach ($parts as $part) {
-            if (preg_match('/^\{([A-Za-z_][A-Za-z0-9_]*)\}$/', $part, $matches) === 1) {
-                $pattern .= '(?P<' . $matches[1] . '>[^/]+)';
+            if (preg_match(
+                '/^\{([A-Za-z_][A-Za-z0-9_]*)(?::([A-Za-z_][A-Za-z0-9_]*))?\}$/',
+                $part,
+                $matches
+            ) === 1) {
+                $name = $matches[1];
+                $converter = $matches[2] ?? '';
+                // path 转换器：吃掉剩余全部段 ✓（贪婪匹配 ✓）
+                $pattern .= $converter === 'path'
+                    ? '(?P<' . $name . '>.+)'
+                    : '(?P<' . $name . '>[^/]+)';
                 continue;
             }
             $pattern .= preg_quote($part, '#');

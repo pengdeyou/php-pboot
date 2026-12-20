@@ -24,7 +24,7 @@ final class ResponseEmitter
         foreach ($response->headers as $name => $value) {
             $lines[] = $name . ': ' . $value;
         }
-        if (!self::hasBody($response, $method)) {
+        if (!self::hasBody($response, $method) || $response->isStream()) {
             return implode("\r\n", $lines) . "\r\n\r\n";
         }
         return implode("\r\n", $lines) . "\r\n\r\n" . $response->body();
@@ -45,6 +45,25 @@ final class ResponseEmitter
         if (!self::hasBody($response, $method)) {
             return;
         }
+
+        // 流式响应（SSE ✓ 行为规范 W18 ✓）：逐段写出并 flush ✓
+        if ($response->isStream()) {
+            /** @var callable(): iterable<string> $generator */
+            $generator = $response->body;
+            foreach ($generator() as $chunk) {
+                echo $chunk;
+                if (function_exists('ob_flush')) {
+                    @ob_flush();
+                }
+                flush();
+                // 客户端断开 → 停止推送 ✓（行为规范 W18 ✓）
+                if (connection_aborted()) {
+                    break;
+                }
+            }
+            return;
+        }
+
         echo $response->body();
     }
 

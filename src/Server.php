@@ -56,14 +56,25 @@ final class Server
 
     /**
      * 用应用的异常处理器转换异常；没有处理器时兜成 500。
+     *
+     * <p>兜底响应走**统一外壳**（行为规范 W09 ✓）：{@code {"code":5000,"message":"内部错误"}} ✓
+     * —— 不带异常细节 ✓（细节只进日志 ✓ 行为规范 W08 ✓）。</p>
      */
     private function safeHandleException(\Throwable $e, Request $request): Response
     {
         try {
             return $this->app->handleException($e, $request);
         } catch (\Throwable) {
-            return Response::json(['detail' => 'Internal Server Error'], 500);
+            return self::internalError();
         }
+    }
+
+    /**
+     * 内部错误响应（统一外壳 ✓ 不泄漏细节 ✓）。
+     */
+    private static function internalError(): Response
+    {
+        return Response::json(['code' => 5000, 'message' => '内部错误'], 500);
     }
 
     /**
@@ -76,6 +87,7 @@ final class Server
         try {
             return $this->app->handle($request);
         } catch (\Throwable $e) {
+            // 行为规范 W09 ✓：panic（Error）/ 未捕获异常 → 500 + 统一外壳 ✓ 服务不崩 ✓
             return $this->app->isDebug()
                 ? Response::json([
                     'detail' => $e->getMessage(),
@@ -83,7 +95,7 @@ final class Server
                     'file' => $e->getFile() . ':' . $e->getLine(),
                     'trace' => array_slice(explode("\n", $e->getTraceAsString()), 0, 8),
                 ], 500)
-                : Response::json(['detail' => 'Internal Server Error'], 500);
+                : self::internalError();
         }
     }
 

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Pboot;
 
 use Pboot\Attribute\Depends;
+use Pboot\Attribute\Form as FormAttribute;
+use Pboot\Attribute\Header as HeaderAttribute;
 use Pboot\Attribute\Route as RouteAttribute;
 use Pboot\Exception\HttpException;
 use Pboot\Exception\ValidationException;
@@ -47,6 +49,12 @@ final class Application
 
     /** 编译好的中间件链（注册中间件时失效重建）。 */
     private ?\Closure $chain = null;
+
+    /** @var array<int, callable> 启动钩子（按注册顺序执行 ✓ 行为规范 W15 ✓） */
+    private array $startHooks = [];
+
+    /** @var array<int, callable> 停止钩子（按**逆序**执行 ✓ 行为规范 W15 ✓） */
+    private array $stopHooks = [];
 
     public function __construct(?Container $container = null)
     {
@@ -312,6 +320,51 @@ final class Application
     }
 
     /**
+     * 注册启动钩子（行为规范 W15 ✓）。
+     *
+     * <p>启动钩子按**注册顺序**执行 ✓（先注册的先跑 ✓）；
+     * 停止钩子按**逆序**执行 ✓（后注册的先停 ✓ —— 后开的资源先关 ✓）。</p>
+     *
+     * @param callable(self): void $hook 钩子 ✓
+     */
+    public function onStart(callable $hook): self
+    {
+        $this->startHooks[] = $hook;
+        return $this;
+    }
+
+    /**
+     * 注册停止钩子（行为规范 W15 ✓ —— 逆序执行 ✓）。
+     *
+     * @param callable(self): void $hook 钩子 ✓
+     */
+    public function onStop(callable $hook): self
+    {
+        $this->stopHooks[] = $hook;
+        return $this;
+    }
+
+    /**
+     * 执行启动钩子（按注册顺序 ✓）。
+     */
+    public function start(): void
+    {
+        foreach ($this->startHooks as $hook) {
+            $hook($this);
+        }
+    }
+
+    /**
+     * 执行停止钩子（按**逆序** ✓）。
+     */
+    public function stop(): void
+    {
+        foreach (array_reverse($this->stopHooks) as $hook) {
+            $hook($this);
+        }
+    }
+
+    /**
      * 重置请求级状态。
      *
      * <p>常驻进程（Swoole / Workerman）在每个请求结束后调用，
@@ -350,6 +403,12 @@ final class Application
     public function handle(Request $request): Response
     {
         $chain = $this->chain ??= $this->buildChain();
+
+        // 行为规范 W23 ✓：客户端断开 → 请求上下文被取消 ✓
+        // → 处理器里的下游调用跟着取消 ✓（而不是继续跑到底 ✓）
+        if ($request->isDisconnected()) {
+            $request->context()->cancel();
+        }
 
         try {
             return $chain($request);
@@ -486,6 +545,7 @@ final class Application
 
             $kind = 'query';
             $dependsClass = null;
+            $sourceName = null;
             if ($depends !== null) {
                 /** @var \ReflectionAttribute<Depends> $depends */
                 $dependsInstance = $depends->newInstance();
@@ -495,9 +555,23 @@ final class Application
                 $kind = 'request';
             } elseif ($typeName !== null && is_subclass_of($typeName, Model::class)) {
                 $kind = 'model';
-            } elseif ($typeName === 'array' || $typeName === 'iterable') {
-                // array / iterable 参数视为请求体（对应 FastAPI 的 dict / list 体参数）
-                $kind = 'body';
+            } else {
+                // 行为规范 W10 ✓：五种来源 —— path / query / header / form / json
+                // header 与 form 必须显式声明 ✓（靠参数名猜不出来 ✓）
+                $header = $parameter->getAttributes(HeaderAttribute::class)[0] ?? null;
+                $form = $parameter->getAttributes(FormAttribute::class)[0] ?? null;
+                if ($header !== null) {
+                    /** @var \ReflectionAttribute<HeaderAttribute> $header */
+                    $kind = 'header';
+                    $sourceName = $header->newInstance()->name ?? $parameter->getName();
+                } elseif ($form !== null) {
+                    /** @var \ReflectionAttribute<FormAttribute> $form */
+                    $kind = 'form';
+                    $sourceName = $form->newInstance()->name ?? $parameter->getName();
+                } elseif ($typeName === 'array' || $typeName === 'iterable') {
+                    // array / iterable 参数视为请求体（对应 FastAPI 的 dict / list 体参数）
+                    $kind = 'body';
+                }
             }
 
             $descriptors[] = [
@@ -505,6 +579,7 @@ final class Application
                 'type' => $typeName,
                 'kind' => $kind,
                 'depends' => $dependsClass,
+                'sourceName' => $sourceName,
                 'nullable' => $type === null || $type->allowsNull(),
                 'hasDefault' => $parameter->isDefaultValueAvailable(),
                 'default' => $parameter->isDefaultValueAvailable() ? $parameter->getDefaultValue() : null,
@@ -553,17 +628,64 @@ final class Application
 
                 case 'model':
                     /** @var class-string<Model> $typeName */
-                    $args[] = $typeName::fromArray($request->body);
+                    // 行为规范 W10 ✓：非 JSON（表单）的空值字段**不覆盖**已有值 ✓
+                    // → 剔掉空串后交给模型，模型走「有默认值」分支 ✓
+                    $data = $request->isJson
+                        ? $request->body
+                        : array_filter($request->body, static fn (mixed $v): bool => $v !== '');
+                    $args[] = $typeName::fromArray($data);
                     continue 2;
 
                 case 'body':
                     $args[] = $request->body;
                     continue 2;
 
+                case 'header':
+                    // 行为规范 W10 ✓：请求头来源 ✓（大小写不敏感 ✓）
+                    $raw = $request->header($param['sourceName'] ?? $paramName);
+                    if ($raw === null) {
+                        if ($param['hasDefault']) {
+                            $args[] = $param['default'];
+                            continue 2;
+                        }
+                        if ($param['nullable']) {
+                            $args[] = null;
+                            continue 2;
+                        }
+                        throw new ValidationException([[
+                            'loc' => ['header', $param['sourceName'] ?? $paramName],
+                            'msg' => 'field required',
+                            'type' => 'missing',
+                        ]]);
+                    }
+                    $args[] = $this->cast($raw, $typeName, 'header', $param['sourceName'] ?? $paramName);
+                    continue 2;
+
+                case 'form':
+                    // 行为规范 W10 ✓：表单来源 ✓
+                    $raw = $request->formParam($param['sourceName'] ?? $paramName);
+                    if ($raw === null) {
+                        if ($param['hasDefault']) {
+                            $args[] = $param['default'];
+                            continue 2;
+                        }
+                        if ($param['nullable']) {
+                            $args[] = null;
+                            continue 2;
+                        }
+                        throw new ValidationException([[
+                            'loc' => ['body', $param['sourceName'] ?? $paramName],
+                            'msg' => 'field required',
+                            'type' => 'missing',
+                        ]]);
+                    }
+                    $args[] = $this->cast($raw, $typeName, 'body', $param['sourceName'] ?? $paramName);
+                    continue 2;
+
                 default:
                     // 路径参数优先，其次查询参数
                     if (array_key_exists($paramName, $pathParams)) {
-                        $args[] = $this->cast($pathParams[$paramName], $typeName);
+                        $args[] = $this->cast($pathParams[$paramName], $typeName, 'path', $paramName);
                         continue 2;
                     }
 
@@ -577,9 +699,13 @@ final class Application
                             $args[] = null;
                             continue 2;
                         }
-                        throw new ValidationException([$paramName => 'field required']);
+                        throw new ValidationException([[
+                            'loc' => ['query', $paramName],
+                            'msg' => 'field required',
+                            'type' => 'missing',
+                        ]]);
                     }
-                    $args[] = $this->cast($raw, $typeName);
+                    $args[] = $this->cast($raw, $typeName, 'query', $paramName);
                     continue 2;
             }
         }
@@ -587,13 +713,43 @@ final class Application
         return $args;
     }
 
-    /** 标量类型转换（路径/查询参数）。 */
-    private function cast(mixed $value, ?string $typeName): mixed
+    /**
+     * 标量类型转换（路径 / 查询 / 头 / 表单参数）。
+     *
+     * <p>行为规范 W02 ✓：**转换失败即 422** ✓ —— 静默转成 0 会让脏数据一路流下去 ✓
+     * （`/items/abc` 变成 id=0 ✗ 比报错糟得多 ✓）。</p>
+     *
+     * @param string $source 来源（path / query / header / body ✓ —— 错误定位用 ✓）
+     * @param string $field 字段名 ✓
+     */
+    private function cast(mixed $value, ?string $typeName, string $source = 'query', string $field = ''): mixed
     {
+        $invalid = static function (string $msg) use ($source, $field): never {
+            throw new ValidationException([[
+                'loc' => [$source, $field],
+                'msg' => $msg,
+                'type' => 'value_error',
+            ]]);
+        };
+
         return match ($typeName) {
-            'int' => (int) $value,
-            'float' => (float) $value,
-            'bool' => in_array($value, ['1', 'true', 'on', 'yes'], true),
+            'int' => is_int($value)
+                ? $value
+                : (is_string($value) && preg_match('/^-?\d+$/', $value) === 1
+                    ? (int) $value
+                    : $invalid('Input should be a valid integer')),
+            'float' => is_float($value) || is_int($value)
+                ? (float) $value
+                : (is_string($value) && is_numeric($value)
+                    ? (float) $value
+                    : $invalid('Input should be a valid number')),
+            'bool' => is_bool($value)
+                ? $value
+                : (in_array($value, ['1', 'true', 'on', 'yes'], true)
+                    ? true
+                    : (in_array($value, ['0', 'false', 'off', 'no'], true)
+                        ? false
+                        : $invalid('Input should be a valid boolean'))),
             'string' => (string) $value,
             default => $value,
         };

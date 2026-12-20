@@ -259,6 +259,21 @@ abstract class Model implements \JsonSerializable
                     );
                 }
             }
+            // 邮箱（行为规范 W11 ✓）
+            if ($field->email === true && preg_match('/^[^@\s]+@[^@\s]+\.[^@\s]+$/', $value) !== 1) {
+                return $error('value is not a valid email address', 'value_error.email');
+            }
+        }
+
+        // 枚举（行为规范 W11 ✓）
+        if ($field->oneof !== null && !in_array($value, $field->oneof, true)) {
+            return $error(
+                sprintf('Input should be one of %s', implode(', ', array_map(
+                    static fn (mixed $item): string => (string) $item,
+                    $field->oneof
+                ))),
+                'oneof'
+            );
         }
 
         if (is_int($value) || is_float($value)) {
