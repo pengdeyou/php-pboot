@@ -51,6 +51,24 @@ $response = $app->handle(new Request('GET', '/items/42'));
 // {"id":"42"}
 ```
 
+## 行为规范对齐（Web 层 W01~W24 —— **24/24 全覆盖** ✓）
+
+> 规范原文：`gitee.com/gbolt/gboot-core` 的 `docs/WEB-BEHAVIOR.md`（家族共用同一份 ✓）。
+
+| 条目 | 实现 |
+|---|---|
+| **W01/W03/W04/W05** | 静态优先于参数 ✓ · 方法不匹配 405 ✓ · 重复路由启动即报错 ✓ · 通配兜底 404 ✓ |
+| **W02** | `{name}` 取一段 ✓ `{name:path}` 取剩余全部段 ✓ **字符串转数字失败即 422** ✓ |
+| **W06/W07** | 统一外壳（`EnvelopeMiddleware` ✓ 可选 ✓）· 4 位错误码（前 3 位是 HTTP 状态 ✓） |
+| **W08/W09** | 内部错误不泄漏细节 ✓ · panic（Error）兜成 500 + `code=5000` ✓ 服务不崩 ✓ |
+| **W10** | 五种来源：path / query / **header** / **form** / json ✓（header 与 form 显式声明 ✓ 表单空值不覆盖已有值 ✓） |
+| **W11/W12** | required / min / max / pattern / **oneof** / **email** → 422 带字段名 ✓ · 缺省值生效且不覆盖显式值 ✓ |
+| **W13/W14/W16** | 后注册的在最外层 ✓ · 中间件能看到 404 ✓ · 排水期 `/ready` → 503 ✓ |
+| **W15** | 启动钩子按注册顺序 ✓ 停止钩子按**逆序** ✓ |
+| **W17~W20** | OpenAPI 由路由生成 ✓ · SSE 帧格式 ✓ · WebSocket 握手校验 + 帧编解码 ✓ · 静态文件 ETag→304 ✓ Range→206 ✓ 穿越→403 ✓ |
+| **W21/W22/W24** | 令牌桶限流 429 ✓ · CORS 预检 204 ✓ · 认证 401 + `code=4010` ✓ |
+| **W23** | 客户端断开 → 请求上下文取消 ✓ 下游调用跟着中止 ✓（不是跑到底 ✓） |
+
 ## FastAPI → pboot 对照
 
 | FastAPI（Python） | pboot（PHP） |
