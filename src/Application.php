@@ -70,7 +70,10 @@ final class Application
             HttpException::class,
             static function (\Throwable $e, Request $request): Response {
                 /** @var HttpException $e */
-                return Response::json($e->detail(), $e->statusCode);
+                return Response::json(
+                    $e->detail(),
+                    HttpException::statusFromCode($e->statusCode)
+                );
             }
         );
     }

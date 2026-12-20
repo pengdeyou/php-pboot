@@ -20,9 +20,28 @@ final class Router
     /** @var array<string, string> 模板 → 编译好的正则（进程级缓存） */
     private static array $patterns = [];
 
-    /** 登记路由。 */
+    /**
+     * 登记路由。
+     *
+     * <p>同一方法 + 同一路径**重复注册直接抛异常**（行为规范 W04 ✓）——
+     * 静默覆盖会让「以为改的是 A、其实改的是 B」✗ 这类事故很难查 ✓。</p>
+     */
     public function add(Route $route): self
     {
+        foreach ($this->routes as $existing) {
+            if ($existing->path !== $route->path) {
+                continue;
+            }
+            foreach ($route->methods as $method) {
+                if (in_array($method, $existing->methods, true)) {
+                    throw new \Pboot\Exception\PbootException(sprintf(
+                        '路由冲突：%s %s',
+                        strtoupper($method),
+                        $route->path
+                    ));
+                }
+            }
+        }
         $this->routes[] = $route;
         return $this;
     }
@@ -44,14 +63,24 @@ final class Router
         $method = strtoupper($method);
         $pathMatched = false;
 
-        foreach ($this->routes as $route) {
-            $params = self::matchPath($route->path, $path);
-            if ($params === null) {
-                continue;
-            }
-            $pathMatched = true;
-            if (in_array($method, $route->methods, true)) {
-                return [$route, $params];
+        // **静态路由优先于参数路由**（行为规范 W01 ✓）
+        // 两轮扫描：先只找没有占位符的 ✓ 再找带占位符的 ✓
+        // —— 否则 /users/me 会被先注册的 /users/{id} 抢走 ✗
+        for ($pass = 0; $pass < 2; $pass++) {
+            $wantStatic = $pass === 0;
+            foreach ($this->routes as $route) {
+                $isStatic = !str_contains($route->path, '{');
+                if ($isStatic !== $wantStatic) {
+                    continue;
+                }
+                $params = self::matchPath($route->path, $path);
+                if ($params === null) {
+                    continue;
+                }
+                $pathMatched = true;
+                if (in_array($method, $route->methods, true)) {
+                    return [$route, $params];
+                }
             }
         }
 
