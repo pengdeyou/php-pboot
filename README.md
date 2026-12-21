@@ -98,6 +98,49 @@ if ($breaker->allow()) {
 }
 ```
 
+## 分布式事务 / 锁（分布式锁 + TCC + Saga）
+
+`src/Distributed/` ✓ —— 与 Go / Java / Python / Rust **同口径** ✓
+（家族规范 `gboot-cloud/docs/DISTRIBUTED-BEHAVIOR.md` 的 D01~D20 ✓）。
+
+| 组件 | 类 | 关键口径 |
+|---|---|---|
+| 分布式锁 | `Pboot\\Distributed\\MemoryLock` | **不可重入** ✓ · TTL 到期自动释放 ✓ · 释放恰好一次 ✓ · `expireLease()` 手动推进租约 ✓ |
+| TCC | `Pboot\\Distributed\\Tcc` | Try/Confirm/Cancel ✓ · Cancel 逆序 ✓ · 幂等重放 ✓ · 阶段日志 ✓ |
+| Saga | `Pboot\\Distributed\\Saga` | 逆序补偿 ✓ · 补偿不完整报 **partial** ✓ · 补偿幂等 ✓ |
+| 事务日志 | `Pboot\\Distributed\\MemoryTxLog` | 每个阶段都记 ✓ · 终态也记 ✓ |
+
+```php
+use Pboot\\Distributed\\Tcc;
+
+$tcc = (new Tcc('order'))
+    ->participant('stock', $try, $confirm, $cancel)
+    ->participant('pay', $try, $confirm, $cancel);
+
+$state = $tcc->execute('tx-1');   // committed / rolled-back ✓
+```
+
+## 链路追踪（W3C Trace Context）
+
+`src/Observe/` ✓ —— 与 Go / Java / Python / Rust **同口径** ✓
+（家族规范 `gboot-cloud/docs/TRACE-BEHAVIOR.md` 的 T01~T20 ✓）。
+
+| 组件 | 类 | 关键口径 |
+|---|---|---|
+| 上下文 | `Pboot\\Observe\\TraceContext` | `traceparent` 解析与格式化 ✓ · 全零非法 ✓ · 版本处理 ✓ |
+| baggage | `Pboot\\Observe\\Baggage` | 透传业务上下文 ✓ · 按 key 排序输出 ✓ |
+| 段 | `Pboot\\Observe\\Span` | 属性覆盖写 ✓ · 结束后禁写 ✓ · 错误标记 ✓ |
+| 追踪器 | `Pboot\\Observe\\Tracer` | 入站提取 ✓ · 采样以入站为准 ✓ · **不采样仍返回段** ✓ |
+
+```php
+use Pboot\\Observe\\Tracer;
+
+$tracer = new Tracer('shop');
+$span = $tracer->startRequest('GET /order', $_SERVER['HTTP_TRACEPARENT'] ?? null);
+$span->attribute('user.id', 'u1');
+$tracer->end($span);
+```
+
 ## FastAPI → pboot 对照
 
 | FastAPI（Python） | pboot（PHP） |
