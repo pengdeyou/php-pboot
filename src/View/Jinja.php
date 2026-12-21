@@ -474,8 +474,49 @@ final class Jinja
                     return implode($sep, $parts);
                 }
                 return self::plain($v);
+            case 'wordcount':
+                $s = trim(self::plain($v));
+                return $s === '' ? 0 : count(preg_split('/\s+/', $s));
+            case 'striptags':
+                // 去 <...> 标签，返回安全串（内部实体不二次转义）
+                return new SafeString(preg_replace('/<[^>]*>/', '', self::plain($v)));
+            case 'replace':
+                $s = self::plain($v);
+                if (count($args) >= 2) {
+                    return str_replace(self::plain($this->evalExpr($args[0])), self::plain($this->evalExpr($args[1])), $s);
+                }
+                return $s;
+            case 'title':
+                return self::title(self::plain($v));
+            case 'capitalize':
+                $s = self::plain($v);
+                if ($s === '') return '';
+                return mb_strtoupper(mb_substr($s, 0, 1)) . mb_strtolower(mb_substr($s, 1));
+            case 'trim':
+                return trim(self::plain($v));
         }
         return $v;
+    }
+
+    // Jinja title: 每词首字母大写其余小写；apostrophe/underscore 不算词边界
+    private static function title(string $s): string
+    {
+        $out = '';
+        $newWord = true;
+        $len = mb_strlen($s);
+        for ($i = 0; $i < $len; $i++) {
+            $c = mb_substr($s, $i, 1);
+            if (preg_match('/[\p{L}\p{N}]/u', $c)) {
+                $out .= $newWord ? mb_strtoupper($c) : mb_strtolower($c);
+                $newWord = false;
+            } elseif ($c === "'" || $c === '_') {
+                $out .= $c; // 不重置 newWord
+            } else {
+                $out .= $c;
+                $newWord = true;
+            }
+        }
+        return $out;
     }
 
     // ---------- 值工具 ----------
