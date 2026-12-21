@@ -51,7 +51,7 @@ $response = $app->handle(new Request('GET', '/items/42'));
 // {"id":"42"}
 ```
 
-## 行为规范对齐（Web 层 W01~W24 —— **24/24 全覆盖** ✓）
+## 行为规范对齐（Web 层 W01~W25 —— **25/25 全覆盖** ✓）
 
 > 规范原文：`gitee.com/gbolt/gboot-core` 的 `docs/WEB-BEHAVIOR.md`（家族共用同一份 ✓）。
 
@@ -68,6 +68,7 @@ $response = $app->handle(new Request('GET', '/items/42'));
 | **W17~W20** | OpenAPI 由路由生成 ✓ · SSE 帧格式 ✓ · WebSocket 握手校验 + 帧编解码 ✓ · 静态文件 ETag→304 ✓ Range→206 ✓ 穿越→403 ✓ |
 | **W21/W22/W24** | 令牌桶限流 429 ✓ · CORS 预检 204 ✓ · 认证 401 + `code=4010` ✓ |
 | **W23** | 客户端断开 → 请求上下文取消 ✓ 下游调用跟着中止 ✓（不是跑到底 ✓） |
+| **W25** | 幂等键 `Idempotency-Key` ✓ 同键只执行一次 ✓ 回放带 `Idempotency-Replayed: true` ✓ 按 (方法, 路径, 键) 隔离 ✓ 失败不缓存 ✓ |
 
 ## FastAPI → pboot 对照
 
