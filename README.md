@@ -70,6 +70,34 @@ $response = $app->handle(new Request('GET', '/items/42'));
 | **W23** | 客户端断开 → 请求上下文取消 ✓ 下游调用跟着中止 ✓（不是跑到底 ✓） |
 | **W25** | 幂等键 `Idempotency-Key` ✓ 同键只执行一次 ✓ 回放带 `Idempotency-Replayed: true` ✓ 按 (方法, 路径, 键) 隔离 ✓ 失败不缓存 ✓ |
 
+## 微服务治理（熔断 / 限流 / 舱壁 / 重试）
+
+`src/Resilience/` ✓ —— 与 Go / Java / Python / Rust **同口径** ✓
+（家族规范 `gboot-cloud/docs/RESILIENCE-BEHAVIOR.md` 的 M01~M20 ✓）。
+
+| 组件 | 类 | 关键口径 |
+|---|---|---|
+| 熔断 | `Pboot\Resilience\Breaker` | **失败率 + 最小调用数**判定 ✓（不是连续失败计数 ✓）· 三态 closed/open/half-open ✓ |
+| 限流 | `Pboot\Resilience\Limiter` | 令牌桶 ✓ 按 key 隔离 ✓ 桶数有上限 ✓ |
+| 舱壁 | `Pboot\Resilience\Bulkhead` | 并发上限 ✓ 满了直接拒 ✓ 手动 acquire/release ✓ |
+| 重试 | `Pboot\Resilience\Retry` | **总尝试次数**（含首次 ✓）· 只重试幂等操作 ✓ 退避递增 ✓ |
+
+```php
+use Pboot\Resilience\Breaker;
+use Pboot\Resilience\Limiter;
+
+$breaker = new Breaker();            // 50% / 20 次 / 10 秒 / 3 个探针 ✓
+if ($breaker->allow()) {
+    try {
+        $result = callDownstream();
+        $breaker->recordSuccess();
+    } catch (\Throwable $e) {
+        $breaker->recordFailure();
+        throw $e;
+    }
+}
+```
+
 ## FastAPI → pboot 对照
 
 | FastAPI（Python） | pboot（PHP） |
