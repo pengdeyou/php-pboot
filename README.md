@@ -120,6 +120,76 @@ $tcc = (new Tcc('order'))
 $state = $tcc->execute('tx-1');   // committed / rolled-back ✓
 ```
 
+## 分布式 ID（雪花算法）
+
+`Pboot\Distributed\Snowflake` ✓ —— 与 Go / Java / PHP / Python **逐位一致** ✓
+（家族规范 `gboot-cloud/docs/ID-BEHAVIOR.md` 的 Y01~Y20 ✓）。
+
+| 组件 | 类 | 关键口径 |
+|---|---|---|
+| 雪花 ID | `Pboot\Distributed\Snowflake` | 1+41+10+12 位分配 ✓ · epoch 2024-01-01 ✓ · **回拨 ≤5 秒沿用上次时间戳** ✓ · >5 秒拒绝生成 ✓ · 反解时间 / 机器号 / 序列号 ✓ |
+| 机器号分配 | `Pboot\Distributed\MemoryWorkerIdAllocator` | 同实例稳定 ✓ · 释放可复用 ✓ · 耗尽报错 ✓ |
+
+```php
+use Pboot\Distributed\MemoryWorkerIdAllocator;
+use Pboot\Distributed\Snowflake;
+
+$allocator = new MemoryWorkerIdAllocator();
+$workerId = $allocator->allocate('user-service-1');   // 0~1023 ✓
+
+$snowflake = new Snowflake($workerId);
+$id = $snowflake->nextId();              // int ✓
+$text = $snowflake->nextIdAsString();    // string ✓ —— JSON 数字在 JS 侧会丢精度 ✓ 建议用字符串 ✓
+
+Snowflake::timestampOf($id);   // 反解时间 ✓
+Snowflake::workerIdOf($id);    // 反解机器号 ✓
+Snowflake::sequenceOf($id);    // 反解序列号 ✓
+```
+
+> ⚠️ **PHP 的 int 是 64 位有符号** ✓ —— ID 落在正数区间 ✓
+> 跨语言传递建议用**字符串** ✓。
+
+## 配置中心
+
+`Pboot\Config\ConfigClient` ✓ —— 与 Go / Java / PHP / Python **同语义** ✓
+（家族规范 `gboot-cloud/docs/CONFIG-BEHAVIOR.md` 的 X01~X20 ✓）。
+
+| 能力 | 口径 |
+|---|---|
+| **三层优先级** | 本地 `override` > 远端快照 > 启动默认值 ✓ |
+| **本地缓存** | `get()` **只读内存** ✓ —— 不打网络 ✓ |
+| **兜底默认值** | 配置中心挂了也能起 ✓ |
+| **热更新** | 值**真变了**才通知 ✓ —— `added` / `updated` / `removed` ✓ 带新旧值 ✓ |
+| **删除回落** | 远端删键 → 回落默认值 ✓ |
+| **拉取失败保留旧快照** | 网络抖动不该把配置清空 ✓ |
+| **推送与轮询并存** | `apply()` 直接喂 ✓ `refresh()` 定时拉 ✓ 收敛到同一份快照 ✓ |
+
+```php
+use Pboot\Config\ConfigClient;
+use Pboot\Config\EtcdConfigCenterSource;
+
+$client = new ConfigClient(
+    new EtcdConfigCenterSource('http://127.0.0.1:2379', '/gboot/config'),
+    ['app.timeout' => '30'],      // 启动默认值 ✓
+    10                             // 轮询间隔（秒 ✓）
+);
+
+// 热更新：改配置不用重启 ✓
+$client->watch(function (\Pboot\Config\ConfigEvent $event): void {
+    echo "配置变了 {$event->key} = {$event->value}\n";
+}, ['app.timeout']);
+
+$client->refresh();                              // 拉一次 ✓
+$timeout = $client->getOrDefault('app.timeout', '30');   // 只读内存 ✓
+```
+
+> 源 ✓：`MappingConfigCenterSource`（内存）· `EnvConfigCenterSource`（环境变量）·
+> `NacosConfigCenterSource` · `ConsulConfigCenterSource` · `EtcdConfigCenterSource` ✓
+>
+> ⚠️ PHP 没有常驻定时器 ✓ —— `start()` 接受一个调度回调 ✓ 由事件循环驱动 ✓
+> CLI 短脚本用 `pollOnce()` 手动拉 ✓。
+
+
 ## 链路追踪（W3C Trace Context）
 
 `src/Observe/` ✓ —— 与 Go / Java / Python / Rust **同口径** ✓
